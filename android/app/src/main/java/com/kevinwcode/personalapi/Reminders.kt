@@ -54,12 +54,14 @@ object Reminders {
         val water: Boolean = true,
         val mind: Boolean = true,
         val wrapUp: Boolean = false,
+        /** Social media at 60/85/99% of the day's target, and no water by midday. */
+        val warnings: Boolean = true,
         val quietFrom: LocalTime = LocalTime.of(22, 30),
         val quietUntil: LocalTime = LocalTime.of(7, 30),
     ) {
         fun toJson(): JSONObject = JSONObject().put("frequency", frequency.id).put("chosen", chosen).put("meals", meals)
             .put("water", water).put("mind", mind).put("wrap_up", wrapUp)
-            .put("quiet_from", quietFrom.toString()).put("quiet_until", quietUntil.toString())
+            .put("warnings", warnings).put("quiet_from", quietFrom.toString()).put("quiet_until", quietUntil.toString())
 
         fun encode(): String = toJson().toString()
 
@@ -77,6 +79,7 @@ object Reminders {
                         chosen = o.optBoolean("chosen", false),
                         meals = o.optBoolean("meals", true), water = o.optBoolean("water", true),
                         mind = o.optBoolean("mind", true), wrapUp = o.optBoolean("wrap_up", false),
+                        warnings = o.optBoolean("warnings", true),
                         quietFrom = LocalTime.parse(o.optString("quiet_from", "22:30")),
                         quietUntil = LocalTime.parse(o.optString("quiet_until", "07:30")),
                     )
@@ -96,6 +99,7 @@ object Reminders {
         if (change.has("water")) c = c.copy(water = change.getBoolean("water"))
         if (change.has("mind")) c = c.copy(mind = change.getBoolean("mind"))
         if (change.has("wrap_up")) c = c.copy(wrapUp = change.getBoolean("wrap_up"))
+        if (change.has("warnings")) c = c.copy(warnings = change.getBoolean("warnings"))
         if (change.has("quiet_from")) c = c.copy(quietFrom = LocalTime.parse(change.getString("quiet_from")))
         if (change.has("quiet_until")) c = c.copy(quietUntil = LocalTime.parse(change.getString("quiet_until")))
         return c
@@ -306,5 +310,84 @@ object Reminders {
         if (h.lastActive != null && Duration.between(h.lastActive, now) < RECENTLY_ACTIVE) return false
         if (h.lastSent != null && Duration.between(h.lastSent, now) < Duration.ofMinutes(90)) return false
         return true
+    }
+
+    // ---- warnings ----
+
+    /**
+     * Warnings are alerts about the day's state rather than reminders to log: they go out as soon as a sync sees the
+     * line crossed, outside quiet hours, whatever the reminder slots are, and each one at most once a day.
+     *  - Social media at 60%, 85% and 99% of the day's target (High gets all three, Medium 85 and 99, Low only 99);
+     *  - no water logged by 12:00.
+     */
+    val SOCIAL_LINES = listOf(60, 85, 99)
+
+    fun socialLines(f: Frequency): List<Int> = when (f) {
+        Frequency.HIGH -> SOCIAL_LINES
+        Frequency.MEDIUM -> listOf(85, 99)
+        Frequency.LOW -> listOf(99)
+        Frequency.OFF -> emptyList()
+    }
+
+    /** The title the person is working towards in a stat group: the next one, or the top one once all are earned. */
+    data class Goal(val title: String, val levelsLeft: Int, val ability: String) {
+        val line get() = if (levelsLeft <= 0) "keep $title" else "$levelsLeft $ability level${if (levelsLeft == 1) "" else "s"} to $title"
+    }
+
+    /** From the game's "groups" (GET /game-b): the next title in group [key] ("per", "con", "wis"...). */
+    fun goal(game: JSONObject?, key: String): Goal? {
+        val groups = game?.optJSONArray("groups") ?: return null
+        for (i in 0 until groups.length()) {
+            val g = groups.getJSONObject(i)
+            if (g.optString("key") != key) continue
+            val level = g.optInt("level", 0)
+            val perks = g.optJSONArray("perks") ?: return null
+            val list = (0 until perks.length()).map { perks.getJSONObject(it) }
+            val next = list.firstOrNull { !it.optBoolean("earned") }
+            return if (next != null) Goal(next.getString("title"), next.getInt("unlock_level") - level, g.optString("ability"))
+            else list.lastOrNull()?.let { Goal(it.getString("title"), 0, g.optString("ability")) }
+        }
+        return null
+    }
+
+    data class Warning(val key: String, val title: String, val text: String, val ask: Item?, val page: String)
+
+    /**
+     * Which warnings to send now, given what was already sent today ([sent] holds keys like "social60", "water").
+     * When social media jumps past two lines between syncs, only the highest is sent (the lower ones count as sent).
+     */
+    fun warnings(
+        c: Config, h: History, now: LocalDateTime, socialMin: Double, socialTarget: Double, waterMl: Double,
+        sent: Set<String>, focusGoal: Goal?, vitalityGoal: Goal?,
+    ): Pair<List<Warning>, Set<String>> {
+        val f = effective(c, h, now)
+        if (!c.warnings || f == Frequency.OFF || c.inQuiet(now.toLocalTime())) return emptyList<Warning>() to sent
+        val out = mutableListOf<Warning>()
+        val done = sent.toMutableSet()
+        if (socialTarget > 0) {
+            val pct = socialMin / socialTarget * 100
+            val crossed = SOCIAL_LINES.filter { pct >= it }
+            val line = crossed.lastOrNull()
+            if (line != null && "social$line" !in sent) {
+                crossed.forEach { done += "social$it" }
+                if (line in socialLines(f)) {
+                    val mins = "${socialMin.toInt()} / ${socialTarget.toInt()} min"
+                    val title = when (line) {
+                        99 -> "Social media limit: $mins"
+                        85 -> "85% of social media: $mins"
+                        else -> "60% of social media: $mins"
+                    }
+                    val why = if (line == 99) "Stop here" else "Ease off"
+                    val text = focusGoal?.let { "$why · ${it.line}" } ?: "$why to keep today's social XP"
+                    out += Warning("social$line", title, text, null, "testb")
+                }
+            }
+        }
+        if (c.water && "water" !in sent && waterMl <= 0 && now.toLocalTime() >= LocalTime.of(12, 0)) {
+            done += "water"
+            val text = vitalityGoal?.let { "+2 Stamina a glass · ${it.line}" } ?: "+2 Stamina and +2 Focus a glass"
+            out += Warning("water", "No water yet today", text, Item.WATER, "quests")
+        }
+        return out to done
     }
 }

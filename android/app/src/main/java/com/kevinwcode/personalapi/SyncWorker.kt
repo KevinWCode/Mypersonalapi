@@ -31,6 +31,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         HomeWidget.refresh(applicationContext)
         // A safety net: keeps the next reminder's alarm set even if Android dropped it.
         ReminderAlarm.schedule(applicationContext)
+        // Social media and water warnings look at the numbers this sync just read.
+        runCatching { ReminderAlarm.checkWarnings(applicationContext) }
         return result
     }
 
