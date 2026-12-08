@@ -29,6 +29,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         // Show the new numbers on the home screen widget too.
         HomeWidget.refresh(applicationContext)
+        // A safety net: keeps the next reminder's alarm set even if Android dropped it.
+        ReminderAlarm.schedule(applicationContext)
         return result
     }
 
