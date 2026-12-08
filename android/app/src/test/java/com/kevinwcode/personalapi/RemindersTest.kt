@@ -159,4 +159,63 @@ class RemindersTest {
         assertEquals(d, back)
         assertFalse(Reminders.Config().chosen)
     }
+
+    // ---- warnings ----
+
+    private val noon = LocalDateTime.of(2026, 12, 8, 14, 0)
+    private val focus = Reminders.Goal("Keeper of the Mind", 4, "PER")
+
+    private fun warn(c: Reminders.Config, social: Double, water: Double = 500.0, sent: Set<String> = emptySet(), at: LocalDateTime = noon) =
+        Reminders.warnings(c, Reminders.History(), at, social, 30.0, water, sent, focus, null)
+
+    @Test
+    fun socialWarningsAtEachLineOnHigh() {
+        assertTrue(warn(high, 17.0).first.isEmpty())
+        val (w60, s60) = warn(high, 18.0)
+        assertEquals("60% of social media: 18 / 30 min", w60.single().title)
+        assertEquals("Ease off · 4 PER levels to Keeper of the Mind", w60.single().text)
+        assertTrue(warn(high, 20.0, sent = s60).first.isEmpty())
+        val (w85, s85) = warn(high, 26.0, sent = s60)
+        assertEquals("85% of social media: 26 / 30 min", w85.single().title)
+        val w99 = warn(high, 30.0, sent = s85).first.single()
+        assertEquals("Social media limit: 30 / 30 min", w99.title)
+        assertTrue(w99.text.startsWith("Stop here"))
+    }
+
+    @Test
+    fun aJumpSendsOnlyTheHighestAndLowSendsOnly99() {
+        val (w, done) = warn(high, 27.0)
+        assertEquals("social85", w.single().key)
+        assertTrue("social60" in done)
+        assertTrue(warn(low, 27.0).first.isEmpty())
+        assertEquals("social99", warn(low, 29.8).first.single().key)
+        val med = Reminders.Config(Reminders.Frequency.MEDIUM, chosen = true)
+        assertTrue(warn(med, 19.0).first.isEmpty())
+    }
+
+    @Test
+    fun noWaterByMidday() {
+        assertTrue(warn(high, 0.0, water = 0.0, at = LocalDateTime.of(2026, 12, 8, 11, 0)).first.isEmpty())
+        val w = warn(high, 0.0, water = 0.0).first.single()
+        assertEquals("No water yet today", w.title)
+        assertEquals(Reminders.Item.WATER, w.ask)
+        assertTrue(warn(high, 0.0, water = 0.0, sent = setOf("water")).first.isEmpty())
+    }
+
+    @Test
+    fun warningsRespectOffQuietAndToggle() {
+        assertTrue(warn(Reminders.Config(), 30.0).first.isEmpty())
+        assertTrue(warn(high.copy(warnings = false), 30.0).first.isEmpty())
+        assertTrue(warn(high, 30.0, at = LocalDateTime.of(2026, 12, 8, 23, 0)).first.isEmpty())
+    }
+
+    @Test
+    fun goalFromGameGroups() {
+        val game = JSONObject("""{"groups":[{"key":"per","ability":"PER","level":24,"perks":[
+            {"title":"Keeper of the Mind","unlock_level":10,"earned":true},
+            {"title":"High Archon of Focus","unlock_level":28,"earned":false}]}]}""")
+        val g = Reminders.goal(game, "per")!!
+        assertEquals("4 PER levels to High Archon of Focus", g.line)
+        assertNull(Reminders.goal(game, "con"))
+    }
 }

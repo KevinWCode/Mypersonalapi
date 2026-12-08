@@ -1774,7 +1774,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
         cat('meals', 'Meals', 'Breakfast, lunch and dinner, with one-tap buttons'),
         cat('water', 'Water', 'Only when you\'re behind for the time of day'),
         cat('mind', 'Reading and journal', 'In the evening'),
-        cat('wrap_up', 'Evening wrap-up', 'XP today and quests left')));
+        cat('wrap_up', 'Evening wrap-up', 'XP today and quests left'),
+        cat('warnings', 'Warnings', 'Social media at ' + (r.frequency === 'high' ? '60%, 85% and 99%' : r.frequency === 'medium' ? '85% and 99%' : '99%') + ' of your target, and no water by midday')));
       kids.push(setGroup('Quiet hours', 'Nothing is sent in these hours.', timeStepper('quiet_from', 'From', r.quiet_from), timeStepper('quiet_until', 'Until', r.quiet_until)));
       kids.push(el('p', { class: 'set-hint' }, r.eased ? 'You ignored a few, so for now it\'s one a day in the evening. Opening the app or tapping a reminder brings them back.' :
         'Ignore 3 in a row and they drop to one a day. After a week with none opened they pause until you next open the app.'));

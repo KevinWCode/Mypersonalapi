@@ -35,6 +35,9 @@ import java.time.ZoneId
 object ReminderAlarm {
     private const val CHANNEL = "reminders"
     private const val NOTIFICATION_ID = 4100
+    /** Warnings have their own ids, so a social media warning never replaces a log reminder (or the reverse). */
+    private const val SOCIAL_WARNING_ID = 4101
+    private const val WATER_WARNING_ID = 4102
     const val ACTION_FIRE = "com.kevinwcode.personalapi.reminder.FIRE"
     const val ACTION_LOG = "com.kevinwcode.personalapi.reminder.LOG"
     const val EXTRA_SLOT = "slot"
@@ -66,6 +69,7 @@ object ReminderAlarm {
     fun markActive(context: Context) {
         prefs(context).edit().putInt("ignored", 0).putString("last_active", LocalDateTime.now().toString()).apply()
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        NotificationManagerCompat.from(context).cancel(WATER_WARNING_ID)
         schedule(context)
     }
 
@@ -128,10 +132,39 @@ object ReminderAlarm {
             // The last reminder went unanswered if nothing was used since it was sent.
             val ignored = if (h.lastSent != null && (h.lastActive == null || h.lastActive < h.lastSent)) h.ignoredInARow + 1 else h.ignoredInARow
             prefs(context).edit().putInt("ignored", ignored).putString("last_sent", now.toString()).apply()
-            post(context, r)
+            post(context, NOTIFICATION_ID, r.title, r.text, r.ask, r.page)
         } finally {
             schedule(context)
         }
+    }
+
+    /**
+     * After each sync: social media past 60/85/99% of today's target, or no water by midday. Each warning at most once
+     * a day; see [Reminders.warnings]. The text names the title the person is working towards in that stat group.
+     */
+    fun checkWarnings(context: Context) {
+        val c = config(context)
+        if (!c.warnings || c.frequency == Reminders.Frequency.OFF) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val p = prefs(context)
+        val today = LocalDate.now()
+        val sent = if (p.getString("warn_day", null) == today.toString()) p.getStringSet("warn_sent", emptySet())!!.toSet() else emptySet()
+        val data = DashboardActivity.StoreData(context)
+        val days = data.days()
+        val day = days[today] ?: emptyMap()
+        val profile = data.profile()
+        val game = runCatching { PhoneApi(data).handle("GET", "/game-b", null).takeIf { it.status == 200 }?.body }.getOrNull()
+        val (list, done) = Reminders.warnings(
+            c, history(context), LocalDateTime.now(),
+            socialMin = day["screen.social_media_minutes"] ?: 0.0,
+            socialTarget = profile.socialTarget(days, today),
+            waterMl = day["water.ml"] ?: 0.0,
+            sent = sent,
+            focusGoal = Reminders.goal(game, "per"),
+            vitalityGoal = Reminders.goal(game, "con"),
+        )
+        if (done != sent) p.edit().putString("warn_day", today.toString()).putStringSet("warn_sent", done).apply()
+        for (w in list) post(context, if (w.ask == null) SOCIAL_WARNING_ID else WATER_WARNING_ID, w.title, w.text, w.ask, w.page)
     }
 
     private val TIER_COLOURS = mapOf("Green" to "#3FB46B", "Amber" to "#E0A030", "Red" to "#E0533A", "Protein-rich" to "#7FA2FF")
@@ -150,46 +183,46 @@ object ReminderAlarm {
         else -> listOf(Button("Journal entry done", mapOf(EXTRA_WHAT to "journal")))
     }
 
-    private fun post(context: Context, r: Reminders.Reminder) {
+    private fun post(context: Context, id: Int, title: String, text: String, ask: Reminders.Item?, page: String) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Log reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Reminders to log what you haven't yet, at the times you chose"
             },
         )
-        val open = Intent(context, DashboardActivity::class.java).putExtra(EXTRA_OPEN, r.page)
+        val open = Intent(context, DashboardActivity::class.java).putExtra(EXTRA_OPEN, page)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val tap = PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(r.title)
-            .setContentText(r.text)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setOnlyAlertOnce(true)
-        r.ask?.let { item ->
+        ask?.let { item ->
             val list = buttons(item)
             val views = RemoteViews(context.packageName, R.layout.notif_buttons)
-            views.setTextViewText(R.id.title, r.title)
-            views.setTextViewText(R.id.text, r.text)
+            views.setTextViewText(R.id.title, title)
+            views.setTextViewText(R.id.text, text)
             val ids = listOf(R.id.c0, R.id.c1, R.id.c2, R.id.c3)
-            ids.forEachIndexed { i, id ->
+            ids.forEachIndexed { i, viewId ->
                 val button = list.getOrNull(i)
                 if (button == null) {
-                    views.setViewVisibility(id, View.GONE)
+                    views.setViewVisibility(viewId, View.GONE)
                 } else {
-                    views.setTextViewText(id, button.label)
+                    views.setTextViewText(viewId, button.label)
                     val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_LOG)
                     button.extras.forEach { (k, v) -> intent.putExtra(k, v) }
-                    views.setOnClickPendingIntent(id, PendingIntent.getBroadcast(
-                        context, 100 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    views.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(
+                        context, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                     ))
                 }
             }
             b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(views)
         }
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, b.build())
+        NotificationManagerCompat.from(context).notify(id, b.build())
     }
 
     /** A button on a reminder: log it like the app's own buttons do. */
