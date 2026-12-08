@@ -317,16 +317,50 @@ object Reminders {
     /**
      * Warnings are alerts about the day's state rather than reminders to log: they go out as soon as a sync sees the
      * line crossed, outside quiet hours, whatever the reminder slots are, and each one at most once a day.
-     *  - Social media at 60%, 85% and 99% of the day's target (High gets all three, Medium 85 and 99, Low only 99);
+     *  - social media against the day's target, in stages (see [socialStage]);
      *  - no water logged by 12:00.
      */
-    val SOCIAL_LINES = listOf(60, 85, 99)
+    enum class SocialStage(val key: String) {
+        /** 50%, but only before 12:00 (burning the day's allowance early). Later, 50% is normal pacing: no push. */
+        HALF("social50"),
+        /** The main warning: 80%, with the time left kept between 5 and 20 minutes. */
+        WRAP_UP("social80"),
+        /** 90% (at least 5 min after the main one): only for targets of 90 min or more, or when the 80% one wasn't sent. */
+        LAST_CALL("social90"),
+        /** 100%: a pause, "continue anyway?". */
+        REACHED("social100"),
+        /** Still going 15-20 minutes past the target: one calm check-in, then nothing more today. */
+        CHECK_IN("social120"),
+    }
 
-    fun socialLines(f: Frequency): List<Int> = when (f) {
-        Frequency.HIGH -> SOCIAL_LINES
-        Frequency.MEDIUM -> listOf(85, 99)
-        Frequency.LOW -> listOf(99)
-        Frequency.OFF -> emptyList()
+    /** Minutes left when the main warning goes: 20% of the target, at least 5 and at most 20. */
+    fun wrapUpLeft(target: Double): Double = (target * 0.2).coerceIn(5.0, 20.0)
+
+    /** Minutes left for the 90% one: 10% of the target, but always at least 5 minutes after the main warning. */
+    fun lastCallLeft(target: Double): Double = minOf(target * 0.1, wrapUpLeft(target) - 5)
+
+    /** Minutes past the target for the one check-in: 20% of the target, at least 15 and at most 20. */
+    fun checkInOver(target: Double): Double = (target * 0.2).coerceIn(15.0, 20.0)
+
+    /** Low gets the main warning, the pause and the check-in; Medium and High get the early-half and last-call ones too. */
+    fun socialStages(f: Frequency): Set<SocialStage> = when (f) {
+        Frequency.OFF -> emptySet()
+        Frequency.LOW -> setOf(SocialStage.WRAP_UP, SocialStage.REACHED, SocialStage.CHECK_IN)
+        else -> SocialStage.entries.toSet()
+    }
+
+    /** The furthest stage reached now (null for none). [sent] decides the 90% one. */
+    fun socialStage(minutes: Double, target: Double, now: LocalTime, sent: Set<String>): SocialStage? {
+        if (target <= 0) return null
+        val left = target - minutes
+        return when {
+            minutes - target >= checkInOver(target) -> SocialStage.CHECK_IN
+            minutes >= target -> SocialStage.REACHED
+            left <= lastCallLeft(target) && (target >= 90 || SocialStage.WRAP_UP.key !in sent) -> SocialStage.LAST_CALL
+            left <= wrapUpLeft(target) -> SocialStage.WRAP_UP
+            minutes >= target / 2 && now < LocalTime.NOON -> SocialStage.HALF
+            else -> null
+        }
     }
 
     /** The title the person is working towards in a stat group: the next one, or the top one once all are earned. */
@@ -350,11 +384,13 @@ object Reminders {
         return null
     }
 
-    data class Warning(val key: String, val title: String, val text: String, val ask: Item?, val page: String)
+    /** [pause] = the 100% one, with "I'm done for today" and "Continue anyway" buttons. */
+    data class Warning(val key: String, val title: String, val text: String, val ask: Item?, val page: String, val pause: Boolean = false)
 
     /**
      * Which warnings to send now, given what was already sent today ([sent] holds keys like "social60", "water").
-     * When social media jumps past two lines between syncs, only the highest is sent (the lower ones count as sent).
+     * When social media jumps past two stages between syncs, only the furthest is sent (the earlier ones count as sent),
+     * so the person never gets a stack of them at once, and nothing ever comes after the check-in.
      */
     fun warnings(
         c: Config, h: History, now: LocalDateTime, socialMin: Double, socialTarget: Double, waterMl: Double,
@@ -364,22 +400,21 @@ object Reminders {
         if (!c.warnings || f == Frequency.OFF || c.inQuiet(now.toLocalTime())) return emptyList<Warning>() to sent
         val out = mutableListOf<Warning>()
         val done = sent.toMutableSet()
-        if (socialTarget > 0) {
-            val pct = socialMin / socialTarget * 100
-            val crossed = SOCIAL_LINES.filter { pct >= it }
-            val line = crossed.lastOrNull()
-            if (line != null && "social$line" !in sent) {
-                crossed.forEach { done += "social$it" }
-                if (line in socialLines(f)) {
-                    val mins = "${socialMin.toInt()} / ${socialTarget.toInt()} min"
-                    val title = when (line) {
-                        99 -> "Social media limit: $mins"
-                        85 -> "85% of social media: $mins"
-                        else -> "60% of social media: $mins"
-                    }
-                    val why = if (line == 99) "Stop here" else "Ease off"
-                    val text = focusGoal?.let { "$why · ${it.line}" } ?: "$why to keep today's social XP"
-                    out += Warning("social$line", title, text, null, "testb")
+        val stage = socialStage(socialMin, socialTarget, now.toLocalTime(), sent)
+        if (stage != null && stage.key !in sent) {
+            SocialStage.entries.filter { it.ordinal <= stage.ordinal }.forEach { done += it.key }
+            if (stage in socialStages(f)) {
+                val left = kotlin.math.ceil(socialTarget - socialMin).toInt().coerceAtLeast(1)
+                val goal = focusGoal?.line
+                fun with(text: String) = if (goal != null) "$text · $goal" else text
+                out += when (stage) {
+                    SocialStage.HALF -> Warning(stage.key, "Half your social time used already", with("$left min left for today"), null, "testb")
+                    SocialStage.WRAP_UP -> Warning(stage.key, "$left min of social media left", with("Time to wrap up"), null, "testb")
+                    SocialStage.LAST_CALL -> Warning(stage.key, "$left min of social left · last call", with("A good place to stop"), null, "testb")
+                    SocialStage.REACHED -> Warning(stage.key, "Social budget reached: ${socialTarget.toInt()} min",
+                        "Take a breath. Continue anyway?", null, "testb", pause = true)
+                    SocialStage.CHECK_IN -> Warning(stage.key, "Still scrolling? That's okay",
+                        "Stopping now still counts. Tomorrow starts fresh", null, "testb")
                 }
             }
         }
