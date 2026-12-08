@@ -164,7 +164,7 @@ object ReminderAlarm {
             vitalityGoal = Reminders.goal(game, "con"),
         )
         if (done != sent) p.edit().putString("warn_day", today.toString()).putStringSet("warn_sent", done).apply()
-        for (w in list) post(context, if (w.ask == null) SOCIAL_WARNING_ID else WATER_WARNING_ID, w.title, w.text, w.ask, w.page)
+        for (w in list) post(context, if (w.ask == null) SOCIAL_WARNING_ID else WATER_WARNING_ID, w.title, w.text, w.ask, w.page, w.pause)
     }
 
     private val TIER_COLOURS = mapOf("Green" to "#3FB46B", "Amber" to "#E0A030", "Red" to "#E0533A", "Protein-rich" to "#7FA2FF")
@@ -183,7 +183,7 @@ object ReminderAlarm {
         else -> listOf(Button("Journal entry done", mapOf(EXTRA_WHAT to "journal")))
     }
 
-    private fun post(context: Context, id: Int, title: String, text: String, ask: Reminders.Item?, page: String) {
+    private fun post(context: Context, id: Int, title: String, text: String, ask: Reminders.Item?, page: String, pause: Boolean = false) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Log reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -201,6 +201,16 @@ object ReminderAlarm {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setOnlyAlertOnce(true)
+        if (pause) {
+            // The 100% pause: a conscious choice instead of a hard block. Either button just closes it, with a word back.
+            fun choice(what: String, code: Int) = PendingIntent.getBroadcast(
+                context, id * 10 + code, Intent(context, ReminderReceiver::class.java).setAction(ACTION_LOG).putExtra(EXTRA_WHAT, what),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(0, "I'm done for today", choice("social_done", 1))
+            b.addAction(0, "Continue anyway", choice("social_continue", 2))
+            b.setPriority(NotificationCompat.PRIORITY_HIGH)
+        }
         ask?.let { item ->
             val list = buttons(item)
             val views = RemoteViews(context.packageName, R.layout.notif_buttons)
@@ -250,6 +260,12 @@ object ReminderAlarm {
             "read30" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 30.0, "minutes"))); "Added 30 min of reading" }
             "read60" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 60.0, "minutes"))); "Added 1 hour of reading" }
             "journal" -> { data.log(today, listOf(ManualLog.Entry("journal.entries", 1.0, "count"))); "Journal entry logged" }
+            "social_done", "social_continue" -> {
+                NotificationManagerCompat.from(context).cancel(SOCIAL_WARNING_ID)
+                val note = if (intent.getStringExtra(EXTRA_WHAT) == "social_done") "Nice. The rest of today is yours" else "Okay, your call. No more nudges for a while"
+                Handler(Looper.getMainLooper()).post { Toast.makeText(context, note, Toast.LENGTH_SHORT).show() }
+                return
+            }
             else -> return
         }
         markActive(context)

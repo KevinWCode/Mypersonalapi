@@ -168,29 +168,75 @@ class RemindersTest {
     private fun warn(c: Reminders.Config, social: Double, water: Double = 500.0, sent: Set<String> = emptySet(), at: LocalDateTime = noon) =
         Reminders.warnings(c, Reminders.History(), at, social, 30.0, water, sent, focus, null)
 
+    private fun warnT(c: Reminders.Config, social: Double, target: Double, sent: Set<String> = emptySet(), at: LocalDateTime = noon) =
+        Reminders.warnings(c, Reminders.History(), at, social, target, 500.0, sent, focus, null)
+
     @Test
-    fun socialWarningsAtEachLineOnHigh() {
-        assertTrue(warn(high, 17.0).first.isEmpty())
-        val (w60, s60) = warn(high, 18.0)
-        assertEquals("60% of social media: 18 / 30 min", w60.single().title)
-        assertEquals("Ease off · 4 PER levels to Keeper of the Mind", w60.single().text)
-        assertTrue(warn(high, 20.0, sent = s60).first.isEmpty())
-        val (w85, s85) = warn(high, 26.0, sent = s60)
-        assertEquals("85% of social media: 26 / 30 min", w85.single().title)
-        val w99 = warn(high, 30.0, sent = s85).first.single()
-        assertEquals("Social media limit: 30 / 30 min", w99.title)
-        assertTrue(w99.text.startsWith("Stop here"))
+    fun fiftyPercentOnlyBeforeNoon() {
+        assertTrue(warn(high, 16.0).first.isEmpty())
+        val morning = warn(high, 16.0, at = LocalDateTime.of(2026, 12, 8, 10, 30)).first.single()
+        assertEquals("Half your social time used already", morning.title)
+        assertEquals("14 min left for today · 4 PER levels to Keeper of the Mind", morning.text)
     }
 
     @Test
-    fun aJumpSendsOnlyTheHighestAndLowSendsOnly99() {
-        val (w, done) = warn(high, 27.0)
-        assertEquals("social85", w.single().key)
-        assertTrue("social60" in done)
-        assertTrue(warn(low, 27.0).first.isEmpty())
-        assertEquals("social99", warn(low, 29.8).first.single().key)
-        val med = Reminders.Config(Reminders.Frequency.MEDIUM, chosen = true)
-        assertTrue(warn(med, 19.0).first.isEmpty())
+    fun mainWarningIsClampedBetween5And20MinutesLeft() {
+        // 30 min target: 20% = 6 min left.
+        assertTrue(warn(high, 23.0).first.isEmpty())
+        assertEquals("6 min of social media left", warn(high, 24.0).first.single().title)
+        // 15 min target: floor of 5 min left. 4 h target: ceiling of 20 min left.
+        assertEquals("5 min of social media left", warnT(high, 10.0, 15.0).first.single().title)
+        assertTrue(warnT(high, 219.0, 240.0).first.isEmpty())
+        assertEquals("20 min of social media left", warnT(high, 220.0, 240.0).first.single().title)
+    }
+
+    @Test
+    fun ninetyOnlyForLongTargetsOrAMissedEighty() {
+        val (_, s80) = warn(high, 24.0)
+        // 30 min target, 80% already sent: no 90% one.
+        assertTrue(warn(high, 27.5, sent = s80).first.isEmpty())
+        // Jumped past 90% between syncs (80% never sent): the main warning still goes, with the real minutes left.
+        assertEquals("3 min of social media left", warn(high, 27.5).first.single().title)
+        // ...and right at the end, the last call stands in for it.
+        assertEquals("social90", warn(high, 29.2).first.single().key)
+        // 4 h target: main warning at 20 min left, last call at 15 min left (not before the main one).
+        assertEquals("social80", warnT(high, 220.0, 240.0).first.single().key)
+        assertEquals("social90", warnT(high, 225.0, 240.0, sent = setOf("social50", "social80")).first.single().key)
+        // 2 h target: 80% at 96 min, then 90% at 108 min.
+        val (w80, s) = warnT(high, 100.0, 120.0)
+        assertEquals("20 min of social media left", w80.single().title)
+        assertEquals("12 min of social left · last call", warnT(high, 108.0, 120.0, sent = s).first.single().title)
+    }
+
+    @Test
+    fun reachedIsAPauseThenOneCheckInThenSilence() {
+        val (_, s80) = warn(high, 24.0)
+        val (w100, s100) = warn(high, 30.0, sent = s80)
+        assertTrue(w100.single().pause)
+        assertEquals("Social budget reached: 30 min", w100.single().title)
+        assertTrue(warn(high, 40.0, sent = s100).first.isEmpty())
+        val (w120, s120) = warn(high, 45.0, sent = s100)
+        assertEquals("social120", w120.single().key)
+        assertTrue(warn(high, 90.0, sent = s120).first.isEmpty())
+    }
+
+    @Test
+    fun aJumpSendsOnlyTheFurthestAndLowSkipsTheExtras() {
+        val (w, done) = warn(high, 31.0)
+        assertEquals("social100", w.single().key)
+        assertTrue(done.containsAll(listOf("social50", "social80", "social90")))
+        assertTrue(warn(low, 16.0, at = LocalDateTime.of(2026, 12, 8, 10, 0)).first.isEmpty())
+        assertEquals("social80", warn(low, 24.0).first.single().key)
+        val (_, low80) = warn(low, 24.0)
+        assertTrue(warn(low, 27.5, sent = low80).first.isEmpty())
+    }
+
+    @Test
+    fun warningTitlesStayShort() {
+        listOf(warn(high, 16.0, at = LocalDateTime.of(2026, 12, 8, 9, 0)), warnT(high, 220.0, 240.0), warnT(high, 108.0, 120.0, sent = setOf("social80")),
+            warnT(high, 200.0, 180.0), warnT(high, 230.0, 180.0)).forEach { r ->
+            r.first.forEach { assertTrue(it.title, it.title.length <= 40) }
+        }
     }
 
     @Test
