@@ -415,6 +415,8 @@ object Widgets {
     /** After logging from a widget: redraw these widgets now, then the Today widget, and send it to the PC if that's on. */
     private fun afterLog(context: Context, note: String) {
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, note, Toast.LENGTH_SHORT).show() }
+        // Logging from a widget counts as using the app: reminders ease back in and a showing one goes away.
+        ReminderAlarm.markActive(context)
         drawAll(context)
         HomeWidget.refreshFromPhone(context)
         DashboardActivity.syncSoon(context)

@@ -2,8 +2,11 @@ package com.kevinwcode.personalapi
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
@@ -51,6 +54,14 @@ class DashboardActivity : ComponentActivity() {
             loadHealthSources()
             tell("Health Connect: ${it.intersect(Health.PERMISSIONS).size}/${Health.PERMISSIONS.size} allowed")
         }
+
+    // Android 13+ asks once before an app can post notifications: after a reminder frequency is picked.
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        tell(if (granted) "Reminders are on" else "Reminders need notifications allowed for this app")
+    }
+
+    /** A reminder was tapped: the page to open ("quests:dinner"), handed to the page once by [App.takeOpen]. */
+    @Volatile private var openTarget: String? = null
 
     // Lets the person pick where the backup file goes (Downloads, Google Drive, ...). The app never sends it anywhere itself.
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -102,6 +113,7 @@ class DashboardActivity : ComponentActivity() {
         // The dashboard is the first screen now, so it starts the background sync (the settings screen did before).
         SyncWorker.schedule(this)
         if (intent.getBooleanExtra(EXTRA_SETTINGS, false)) openSettingsTab()
+        openFromReminder(intent)
         loadHealthSources()
         // First launch on a new phone: fix the game's start day and show the setup steps (permissions, keys).
         val settings = Settings(this)
@@ -126,7 +138,19 @@ class DashboardActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_SETTINGS, false)) openSettingsTab()
+        openFromReminder(intent)
     }
+
+    /** A reminder's tap opens the page it's about (Daily quests, with the meal open). */
+    private fun openFromReminder(intent: Intent) {
+        val target = intent.getStringExtra(ReminderAlarm.EXTRA_OPEN) ?: return
+        intent.removeExtra(ReminderAlarm.EXTRA_OPEN)
+        openTarget = target
+        runOnUiThread { web.evaluateJavascript("window.openFrom && window.openFrom()", null) }
+    }
+
+    private fun notificationsAllowed() =
+        Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Shows the page's Settings tab (if the page is still loading, it asks [App.takeWelcome] / reads the hash itself). */
     private fun openSettingsTab() {
@@ -152,6 +176,8 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Using the app resets the reminders' back-off, clears a showing reminder and sets the next alarm.
+        ReminderAlarm.markActive(applicationContext)
         // Back from the settings screen (or the phone was away): show the latest numbers.
         if (resumed) reloadPage()
         resumed = true
@@ -162,6 +188,11 @@ class DashboardActivity : ComponentActivity() {
         web.destroy()
         super.onDestroy()
     }
+
+    private fun remindersJson(): JSONObject = ReminderAlarm.config(this).toJson()
+        .put("next", ReminderAlarm.nextText(this) ?: JSONObject.NULL)
+        .put("allowed", notificationsAllowed() && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled())
+        .put("eased", ReminderAlarm.history(this).ignoredInARow >= Reminders.EASE_OFF_AFTER)
 
     private fun reloadPage() = web.evaluateJavascript("window.dashboardReload && window.dashboardReload()", null)
 
@@ -188,6 +219,31 @@ class DashboardActivity : ComponentActivity() {
             openSettingsOnLoad = false
             return answer
         }
+
+        /** The page to open from a reminder's tap, once ("quests:dinner"), or "". */
+        @JavascriptInterface
+        fun takeOpen(): String {
+            val t = openTarget ?: ""
+            openTarget = null
+            return t
+        }
+
+        /** Saves a change to Reminders, e.g. {"frequency":"low"}. Asks for notifications when they're turned on. */
+        @JavascriptInterface
+        fun saveReminders(change: String): String = try {
+            val c = Reminders.apply(ReminderAlarm.config(context), JSONObject(change))
+            ReminderAlarm.saveConfig(context, c)
+            if (c.frequency != Reminders.Frequency.OFF && !notificationsAllowed()) {
+                runOnUiThread { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+            ""
+        } catch (e: Exception) {
+            "Couldn't save that"
+        }
+
+        /** Reminders' settings, the next one planned and whether notifications are allowed. */
+        @JavascriptInterface
+        fun reminders(): String = remindersJson().toString()
 
         @JavascriptInterface
         fun syncNow() {
@@ -223,6 +279,7 @@ class DashboardActivity : ComponentActivity() {
             return JSONObject()
                 .put("welcome", welcome)
                 .put("profile", s.profile.toJson())
+                .put("reminders", remindersJson())
                 .put("health", health)
                 .put("usage", ScreenTime.hasAccess(context))
                 .put("background", backgroundAllowed())
