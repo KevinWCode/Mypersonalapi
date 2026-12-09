@@ -224,9 +224,10 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    /** Hands the feedback to the phone's share sheet, so the tester sends it with the app they already use. */
+    /** Opens the tester's email app with the feedback filled in, addressed to [Feedback.EMAIL]. */
     private fun shareFeedback(subject: String, body: String, screenshot: Uri?) {
         val send = Intent(Intent.ACTION_SEND).apply {
+            if (Feedback.EMAIL.isNotBlank()) putExtra(Intent.EXTRA_EMAIL, arrayOf(Feedback.EMAIL))
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, body)
             if (screenshot == null) type = "text/plain" else {
@@ -236,10 +237,16 @@ class DashboardActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
+        // Only email apps: the mailto: selector leaves out chat apps. With no email app, any app that can share it.
+        val email = Intent(send).apply { selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }
         try {
-            startActivity(Intent.createChooser(send, "Send feedback with"))
+            startActivity(email)
         } catch (e: Exception) {
-            tell("No app on this phone can send it. Please tell Kevin another way.")
+            try {
+                startActivity(Intent.createChooser(send, "Send feedback with"))
+            } catch (e: Exception) {
+                tell("No app on this phone can send it. Please tell Kevin another way.")
+            }
         }
     }
 
@@ -262,7 +269,7 @@ class DashboardActivity : ComponentActivity() {
         fun feedbackInfo(): String =
             Feedback.details(appVersion(), Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
 
-        /** The Feedback button's Send: opens the share sheet, with a screenshot of the screen if [screenshot]. */
+        /** The Feedback button's Send: opens an email, with a screenshot of the screen if [screenshot]. */
         @JavascriptInterface
         fun sendFeedback(subject: String, body: String, screenshot: Boolean) = runOnUiThread {
             if (screenshot) captureScreen { shareFeedback(subject, body, it) } else shareFeedback(subject, body, null)

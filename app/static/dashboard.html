@@ -2634,13 +2634,13 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     setView(store('view') || 'today');
     return true;
   };
-  // Feedback: a message (with phone details and, in the app, a screenshot) through the phone's share sheet,
-  // so testers send it with whatever app they already talk to Kevin on.
+  // Feedback: an email (with phone details and, in the app, a screenshot). The phone app fills in the address
+  // (Feedback.EMAIL, blank for now).
   var fbKind = '';
   function inApp() { return !!(window.PhoneApp && window.PhoneApp.sendFeedback); }
   function openFeedback() {
     $('fb-shot-row').hidden = !inApp();
-    $('fb-how').textContent = inApp() ? 'Next, pick the app to send it with: email, WhatsApp, Messages or any other.'
+    $('fb-how').textContent = inApp() ? 'Next, your email app opens with it filled in. Just tap send.'
       : (navigator.share ? 'Next, pick how to send it.' : 'It is copied, ready to paste into a message to Kevin.');
     $('fb').hidden = false;
     setTimeout(function () { $('fb-text').focus(); }, 50);
