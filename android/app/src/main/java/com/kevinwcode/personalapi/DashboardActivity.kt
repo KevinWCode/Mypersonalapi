@@ -1,20 +1,26 @@
 package com.kevinwcode.personalapi
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.Context
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
+import android.view.PixelCopy
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.health.connect.client.HealthConnectClient
@@ -32,6 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.time.LocalDate
 
 /**
@@ -194,6 +201,55 @@ class DashboardActivity : ComponentActivity() {
         .put("allowed", notificationsAllowed() && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled())
         .put("eased", ReminderAlarm.history(this).ignoredInARow >= Reminders.EASE_OFF_AFTER)
 
+    private fun appVersion(): String? =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+
+    /** A picture of the screen as it is now (the page has just closed its feedback sheet), saved for sharing. */
+    private fun captureScreen(then: (Uri?) -> Unit) {
+        val view = window.decorView
+        if (view.width == 0 || view.height == 0) return then(null)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(window, bitmap, { result ->
+                val uri = if (result != PixelCopy.SUCCESS) null else runCatching {
+                    val file = File(File(cacheDir, "feedback").apply { mkdirs() }, "screenshot.jpg")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                    FileProvider.getUriForFile(this, packageName + Feedback.SCREENSHOT_AUTHORITY_SUFFIX, file)
+                }.getOrNull()
+                bitmap.recycle()
+                then(uri)
+            }, Handler(Looper.getMainLooper()))
+        } catch (e: IllegalArgumentException) {
+            then(null)
+        }
+    }
+
+    /** Opens the tester's email app with the feedback filled in, addressed to [Feedback.EMAIL]. */
+    private fun shareFeedback(subject: String, body: String, screenshot: Uri?) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            if (Feedback.EMAIL.isNotBlank()) putExtra(Intent.EXTRA_EMAIL, arrayOf(Feedback.EMAIL))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+            if (screenshot == null) type = "text/plain" else {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, screenshot)
+                clipData = ClipData.newRawUri(subject, screenshot)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        // Only email apps: the mailto: selector leaves out chat apps. With no email app, any app that can share it.
+        val email = Intent(send).apply { selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }
+        try {
+            startActivity(email)
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent.createChooser(send, "Send feedback with"))
+            } catch (e: Exception) {
+                tell("No app on this phone can send it. Please tell Kevin another way.")
+            }
+        }
+    }
+
     private fun reloadPage() = web.evaluateJavascript("window.dashboardReload && window.dashboardReload()", null)
 
     /** What the page's Settings tab calls. Runs on a WebView background thread. */
@@ -207,6 +263,17 @@ class DashboardActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openSettings() = openSettingsTab()
+
+        /** App version, phone model and Android version, added under a tester's feedback. */
+        @JavascriptInterface
+        fun feedbackInfo(): String =
+            Feedback.details(appVersion(), Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+
+        /** The Feedback button's Send: opens an email, with a screenshot of the screen if [screenshot]. */
+        @JavascriptInterface
+        fun sendFeedback(subject: String, body: String, screenshot: Boolean) = runOnUiThread {
+            if (screenshot) captureScreen { shareFeedback(subject, body, it) } else shareFeedback(subject, body, null)
+        }
 
         /** True once, when the page should open on Settings (first launch, or the app's Settings shortcut). */
         @JavascriptInterface

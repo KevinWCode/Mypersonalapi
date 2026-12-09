@@ -80,7 +80,11 @@ Not supported: Huawei Health doesn't share with Health Connect, and Apple Health
 
 ## Giving feedback
 
-Please tell Kevin:
+Tap **Feedback** at the top of any screen. Pick what it's about, write a line or two and tap **Send**: your email app opens
+with it filled in. It adds a screenshot of the screen you were on and your app
+version and phone model, and you can untick either.
+
+Things that help most:
 
 - Anything confusing on the first-launch screen
 - Numbers that look wrong (for example, sleep counted twice or screen time far too high)

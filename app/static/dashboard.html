@@ -47,6 +47,21 @@ header { align-items: flex-start; }
 .char-mini .go { color: var(--dark-sub); }
 .gear { width: 44px; height: 44px; flex: none; border-radius: 22px; border: 1px solid var(--axis); background: var(--card); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .gear[aria-pressed="true"] { background: var(--raised); border-color: var(--raised); color: var(--on-raised); }
+.head-btns { display: flex; gap: 10px; align-items: center; flex: none; }
+.fb-btn { min-height: 44px; padding: 0 18px 0 14px; border-radius: 22px; border: none; background: var(--accent); color: var(--on-accent, #FFFFFF); font: 600 14px var(--font-body); display: flex; align-items: center; gap: 8px; cursor: pointer; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+.fb { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: rgba(0,0,0,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); overflow-y: auto; }
+@media (min-width: 720px) { .fb { align-items: center; } }
+.fb-card { width: min(460px, 100%); background: var(--card); color: var(--ink); border: var(--card-border); border-radius: var(--radius); padding: 22px 20px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+:root[data-theme="glass"] .fb-card { background: #FFFFFF; }
+.fb-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-kinds button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--axis); background: transparent; color: var(--ink); font: 500 14px var(--font-body); cursor: pointer; }
+.fb-kinds button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #FFFFFF); }
+.fb-card textarea { width: 100%; min-height: 120px; resize: vertical; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--axis); background: transparent; color: var(--ink); font: 400 15px/1.45 var(--font-body); }
+.fb-card label.fb-opt { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); }
+.fb-card label.fb-opt input { width: 20px; height: 20px; accent-color: var(--accent); }
+.fb-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.fb-actions .btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #FFFFFF); font-weight: 600; padding: 0 24px; }
+.fb-actions .ghost { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid var(--axis); background: transparent; color: var(--ink); font: 500 14px var(--font-body); cursor: pointer; }
 .banner { background: var(--warm); color: var(--warm-ink); border-radius: 14px; padding: 14px 18px; font-size: 14px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
@@ -387,7 +402,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0F1114; --page: #0F1114; --ink: #ECEEF1; --muted: #A1A8B1; --line: #2A2F36; --axis: #3E454E; --card: #181B20;
-  --accent: #7FA2FF; --accent-deep: #A9C0FF; --good: #5FC98A; --warn: #F0965A; --dark-sub: #A1A8B1;
+  --on-accent: #0B0D12; --accent: #7FA2FF; --accent-deep: #A9C0FF; --good: #5FC98A; --warn: #F0965A; --dark-sub: #A1A8B1;
   --raised: #000000; --on-raised: #FFFFFF; --raised-track: #262B32; --raised-fill: #7FA2FF;
   --soft: #1E2738; --soft-ink: #C4D3FF; --soft-line: #33415E; --warm: #34231A; --warm-ink: #F6C3A0;
 }
@@ -405,7 +420,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   --bg: #22180F;
   color-scheme: dark;
   --page: radial-gradient(circle at 50% 0, #3A2A18 0, #160F09 70%); --ink: #F3E6C8; --muted: #CDB78E; --line: #5C4526; --axis: #7A5C33; --card: #2A1E13;
-  --accent: #E8B84F; --accent-deep: #F6D58A; --good: #8FD07A; --warn: #F08C4E; --dark-sub: #D8C49C;
+  --on-accent: #0B0D12; --accent: #E8B84F; --accent-deep: #F6D58A; --good: #8FD07A; --warn: #F08C4E; --dark-sub: #D8C49C;
   --raised: #3B0F0F; --on-raised: #F8E9C2; --raised-track: #5A2020; --raised-fill: #E8B84F;
   --soft: #3A2A16; --soft-ink: #F3D58C; --soft-line: #7A5C33; --warm: #3E2414; --warm-ink: #F6C59A;
   --font-head: 'Cinzel', Georgia, serif; --radius: 10px; --shadow: 0 0 0 1px #1A1108, inset 0 0 24px rgba(0,0,0,.45); --card-border: 2px solid #8C6A36;
@@ -414,7 +429,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   --bg: #14132A;
   color-scheme: dark;
   --page: linear-gradient(rgba(255,43,214,.06) 1px, transparent 1px) 0 0 / 100% 32px, #07070E; --ink: #EAF6FF; --muted: #9BA6C9; --line: #2B2350; --axis: #3D3470; --card: #0E0D1C;
-  --accent: #00E5FF; --accent-deep: #7DF3FF; --good: #3DFF9A; --warn: #FF4FD8; --dark-sub: #B7C0E0;
+  --on-accent: #0B0D12; --accent: #00E5FF; --accent-deep: #7DF3FF; --good: #3DFF9A; --warn: #FF4FD8; --dark-sub: #B7C0E0;
   --raised: #14082A; --on-raised: #F4F0FF; --raised-track: #2B1A4D; --raised-fill: #FF2BD6;
   --soft: #12203A; --soft-ink: #7DF3FF; --soft-line: #00E5FF; --warm: #2A0E2C; --warm-ink: #FF9DEB;
   --font-head: 'Orbitron', 'Space Grotesk', sans-serif; --radius: 2px; --shadow: 0 0 14px rgba(255,43,214,.25); --card-border: 1px solid #FF2BD6;
@@ -423,7 +438,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   --bg: #0B1D42;
   color-scheme: dark;
   --page: radial-gradient(circle at 50% -20%, #0F2B66 0, #03060E 65%); --ink: #DDEBFF; --muted: #93AED6; --line: #1C3566; --axis: #2A4C8C; --card: rgba(8,20,48,.88);
-  --accent: #4FA8FF; --accent-deep: #9CCEFF; --good: #5FE3B5; --warn: #FFB35C; --dark-sub: #A9C3E8;
+  --on-accent: #0B0D12; --accent: #4FA8FF; --accent-deep: #9CCEFF; --good: #5FE3B5; --warn: #FFB35C; --dark-sub: #A9C3E8;
   --raised: rgba(4,14,38,.95); --on-raised: #EAF4FF; --raised-track: #12305F; --raised-fill: #4FA8FF;
   --soft: #0E2550; --soft-ink: #BFE0FF; --soft-line: #2E6BD1; --warm: #2E2310; --warm-ink: #FFD49C;
   --font-head: 'Rajdhani', 'Space Grotesk', sans-serif; --radius: 4px; --shadow: 0 0 18px rgba(79,168,255,.35), inset 0 0 12px rgba(79,168,255,.12); --card-border: 1px solid #4FA8FF;
@@ -464,9 +479,15 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     <p class="eyebrow" id="eyebrow">Personal API · Last 7 days</p>
     <h1 id="title">Freedom gained this week</h1>
   </div>
+  <div class="head-btns">
+  <button type="button" class="fb-btn" id="fb-btn" aria-haspopup="dialog">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"></path><path d="M8.5 11h7M8.5 14h4.5"></path></svg>
+    Feedback
+  </button>
   <button type="button" class="gear" id="info-btn" aria-label="Settings" aria-pressed="false">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
   </button>
+  </div>
 </header>
 
 <nav aria-label="Dashboard sections" id="tabs">
@@ -699,6 +720,29 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 
 </main>
 <div id="tip" role="tooltip"></div>
+<div class="fb" id="fb" role="dialog" aria-modal="true" aria-labelledby="fb-h" hidden>
+  <form class="fb-card" id="fb-form">
+    <div>
+      <h2 id="fb-h">Send feedback</h2>
+      <p class="note" style="margin-top:6px">Goes straight to Kevin. Bugs, confusing bits, ideas, anything helps.</p>
+    </div>
+    <div class="fb-kinds" id="fb-kinds" role="group" aria-label="What is it about?">
+      <button type="button" data-kind="Something's wrong" aria-pressed="false">Something's wrong</button>
+      <button type="button" data-kind="Confusing" aria-pressed="false">Confusing</button>
+      <button type="button" data-kind="Idea" aria-pressed="false">Idea</button>
+      <button type="button" data-kind="Other" aria-pressed="false">Other</button>
+    </div>
+    <textarea id="fb-text" aria-label="Your feedback" placeholder="What happened, or what would make it better?"></textarea>
+    <label class="fb-opt" id="fb-shot-row" hidden><input type="checkbox" id="fb-shot" checked> Add a screenshot of this screen</label>
+    <label class="fb-opt"><input type="checkbox" id="fb-info" checked> Add app version and phone model</label>
+    <p class="note" id="fb-how"></p>
+    <div class="fb-actions">
+      <button type="button" class="ghost" id="fb-cancel">Cancel</button>
+      <button type="submit" class="btn" id="fb-send" disabled>Send</button>
+    </div>
+  </form>
+</div>
+
 <div id="toast" role="status" aria-live="polite"><span id="toast-text"></span><button type="button" id="toast-undo">Undo</button></div>
 
 <script>
@@ -2585,10 +2629,64 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   };
   window.appEvent = function (message) { toast(message); renderApp(true); };
   window.goBack = function () {
+    if (!$('fb').hidden) { closeFeedback(); return true; }
     if (state.view !== 'info') return false;
     setView(store('view') || 'today');
     return true;
   };
+  // Feedback: an email (with phone details and, in the app, a screenshot). The phone app fills in the address
+  // (Feedback.EMAIL, blank for now).
+  var fbKind = '';
+  function inApp() { return !!(window.PhoneApp && window.PhoneApp.sendFeedback); }
+  function openFeedback() {
+    $('fb-shot-row').hidden = !inApp();
+    $('fb-how').textContent = inApp() ? 'Next, your email app opens with it filled in. Just tap send.'
+      : (navigator.share ? 'Next, pick how to send it.' : 'It is copied, ready to paste into a message to Kevin.');
+    $('fb').hidden = false;
+    setTimeout(function () { $('fb-text').focus(); }, 50);
+  }
+  function closeFeedback() { $('fb').hidden = true; $('fb-btn').focus(); }
+  function feedbackDetails() {
+    var where = 'Screen: ' + (state.view === 'today' ? 'Today' : (VIEW_TITLES[state.view] || state.view));
+    var bits = [];
+    try { if (inApp() && PhoneApp.feedbackInfo) bits.push(PhoneApp.feedbackInfo()); } catch (e) {}
+    if (!bits.length) bits.push(navigator.userAgent);
+    return where + '\n' + bits.join('\n');
+  }
+  function sendFeedback() {
+    var text = $('fb-text').value.trim();
+    if (!text) return;
+    var subject = 'Personal API feedback' + (fbKind ? ': ' + fbKind : '');
+    var body = (fbKind ? fbKind + '\n\n' : '') + text + ($('fb-info').checked ? '\n\n---\n' + feedbackDetails() : '');
+    var shot = inApp() && $('fb-shot').checked;
+    function done() {
+      $('fb-text').value = ''; fbKind = ''; $('fb-send').disabled = true;
+      document.querySelectorAll('#fb-kinds button').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    }
+    $('fb').hidden = true;
+    if (inApp()) {
+      // Wait for the sheet to disappear, so the screenshot shows the screen the feedback is about.
+      setTimeout(function () { PhoneApp.sendFeedback(subject, body, shot); done(); }, 250);
+    } else if (navigator.share) {
+      navigator.share({ title: subject, text: body }).then(done, function () {});
+    } else {
+      (navigator.clipboard ? navigator.clipboard.writeText(subject + '\n\n' + body) : Promise.reject())
+        .then(function () { toast('Feedback copied. Paste it into a message to Kevin.'); done(); },
+              function () { toast("Couldn't copy it. Please send it to Kevin another way."); });
+    }
+  }
+  $('fb-btn').addEventListener('click', openFeedback);
+  $('fb-cancel').addEventListener('click', closeFeedback);
+  $('fb').addEventListener('click', function (e) { if (e.target === $('fb')) closeFeedback(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('fb').hidden) closeFeedback(); });
+  $('fb-text').addEventListener('input', function () { $('fb-send').disabled = !$('fb-text').value.trim(); });
+  $('fb-form').addEventListener('submit', function (e) { e.preventDefault(); sendFeedback(); });
+  document.querySelectorAll('#fb-kinds button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      fbKind = fbKind === b.dataset.kind ? '' : b.dataset.kind;
+      document.querySelectorAll('#fb-kinds button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.kind === fbKind)); });
+    });
+  });
   $('info-btn').addEventListener('click', function () { setView(state.view === 'info' ? (store('view') || 'today') : 'info'); });
   var savedView = store('view');
   // Rework app: the old Character tab is gone and Test B is shown as Character, so a saved 'char' opens it.
