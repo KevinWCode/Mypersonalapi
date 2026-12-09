@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screenshot the Feedback button attaches, shared with the app the tester picks. -->
+<paths>
+    <cache-path name="feedback" path="feedback/" />
+</paths>
