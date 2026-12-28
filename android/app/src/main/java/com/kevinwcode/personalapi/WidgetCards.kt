@@ -187,7 +187,7 @@ object WidgetCards {
             QuickButton(ACTION_WATER, "+250 ml", "Water $litres / $target L",
                 if (profile.waterTarget > 0) (water / 1000 / profile.waterTarget).coerceIn(0.0, 1.0) else null),
             QuickButton(ACTION_COFFEE, "+1 coffee", if (cups == 1) "1 cup" else "$cups cups", null),
-            QuickButton(ACTION_JOURNAL, "Journal", if (journal == 0) "None yet" else if (journal == 1) "1 entry" else "$journal entries", null),
+            QuickButton(ACTION_JOURNAL, "Journal", if (journal == 0) "Tap to write" else if (journal == 1) "1 entry" else "$journal entries", null),
         )
     }
 
@@ -195,18 +195,19 @@ object WidgetCards {
     fun quickEntry(action: String): ManualLog.Entry? = when (action) {
         ACTION_WATER -> ManualLog.Entry("water.ml", 250.0, "ml")
         ACTION_COFFEE -> ManualLog.Entry("coffee.cups", 1.0, "cups")
-        ACTION_JOURNAL -> ManualLog.Entry("journal.entries", 1.0, "count")
+        // The journal tile opens the app's journal box instead: an entry needs words now.
         else -> null
     }
 
     fun quickNote(action: String): String = when (action) {
         ACTION_WATER -> "Added 250 ml water"
         ACTION_COFFEE -> "Added a coffee"
-        ACTION_JOURNAL -> "Journal entry logged"
         else -> ""
     }
 
     const val ACTION_WATER = "water"
     const val ACTION_COFFEE = "coffee"
     const val ACTION_JOURNAL = "journal"
+    /** The page the journal tile opens. */
+    const val JOURNAL_PAGE = "quests:journal"
 }

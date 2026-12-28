@@ -72,7 +72,7 @@ object GameJson {
         return obj(
             "key" to v.key, "name" to v.name, "about" to v.about, "value" to v.value, "max" to Vitals.TOP, "low" to v.low,
             "tick_per_day" to tick,
-            "tick_from_hour" to if (tick < 0) Vitals.AWAKE_FROM_HOUR else 0,
+            "tick_from_hour" to if (tick < 0) (v.tickFromHour?.let { h -> if (h == Math.floor(h)) h.toInt() else Math.rint(h * 100) / 100 } ?: Vitals.AWAKE_FROM_HOUR) else 0,
             "tick_hours" to if (tick < 0) Vitals.AWAKE_HOURS else 24,
             "top" to v.top, "start_of_day" to v.startOfDay, "gained_today" to v.gainedToday, "end_of_day" to v.endOfDay,
             "today" to arr(v.today.map { e ->

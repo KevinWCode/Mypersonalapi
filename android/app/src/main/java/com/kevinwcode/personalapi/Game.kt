@@ -68,6 +68,10 @@ object Game {
         val rhrBase: Double? = null, val hrvBase: Double? = null, val youtube: Double = 0.0,
         /** Social media minutes to stay under for XP; over twice this costs 50. See [Profile.socialTarget]. */
         val socialTarget: Double = Profile.SOCIAL_DEFAULT_TARGET,
+        /** The 1.0 rules (from [Rules.SINCE]): timed study and reading, journal words, real bests, YouTube scale. */
+        val newRules: Boolean = false,
+        /** The best logged for "Something to improve" on any earlier day; null = none yet. */
+        val goalBestBefore: Double? = null,
     )
 
     private fun truthy(v: Double?) = v != null && v != 0.0
@@ -126,8 +130,12 @@ object Game {
         val goal = profile.goal
         val isCatch = goal == null || goal.metric == Profile.CATCH_METRIC
         val best = m[goal?.metric ?: Profile.CATCH_METRIC]
-        lines += Line("catch", if (isCatch) "Catch drill" else goal!!.name, "STR", if (truthy(best)) 50 else 0, 50,
+        // From the 1.0 rules a logged number only scores when it beats every earlier best.
+        val newBest = truthy(best) && (!ctx.newRules || ctx.goalBestBefore == null || best!! > ctx.goalBestBefore)
+        lines += Line("catch", if (isCatch) "Catch drill" else goal!!.name, "STR", if (newBest) 50 else 0, 50,
             when {
+                truthy(best) && ctx.newRules && !newBest -> "${f0(best!!)} ${goal?.unit ?: "yd"}".trimEnd() + " (best so far ${f0(ctx.goalBestBefore!!)}: beat it for XP)"
+                truthy(best) && ctx.newRules && ctx.goalBestBefore != null -> "${f0(best!!)} ${goal?.unit ?: "yd"}".trimEnd() + " (new best!)"
                 truthy(best) -> "${f0(best!!)} ${goal?.unit ?: "yd"}".trimEnd()
                 isCatch -> "No drill"
                 else -> "Nothing logged yet"
@@ -135,19 +143,28 @@ object Game {
 
         // INT: study and GitHub. Study is 25 XP per 30 minutes, up to 2 hours.
         val study = m["study.minutes"] ?: 0.0
-        lines += Line("study", "Study", "INT", 25 * minOf(Math.floor(study / 30).toInt(), 4), 100, "${f0(study)} min")
+        val studyCounted = if (ctx.newRules) Rules.studyMinutes(m) else study
+        lines += Line("study", "Study", "INT", 25 * minOf(Math.floor(studyCounted / 30).toInt(), 4), 100,
+            if (studyCounted < study) "${f0(study)} min (${f0(studyCounted)} count: time it for full XP)" else "${f0(study)} min")
 
         val commits = m["github.commits"] ?: 0.0
         lines += Line("github", "GitHub commits", "INT", 25 * minOf(commits.toInt(), 4), 100, "${f0(commits)} commit(s)")
 
         // WIS: reading and journal. Reading is 25 XP per 15 minutes, up to 45 minutes.
         val reading = m["reading.minutes"] ?: 0.0
-        lines += Line("reading", "Reading", "WIS", 25 * minOf(Math.floor(reading / 15).toInt(), 3), 75, "${f0(reading)} min")
+        val readingCounted = if (ctx.newRules) Rules.readingMinutes(m) else reading
+        lines += Line("reading", "Reading", "WIS", 25 * minOf(Math.floor(readingCounted / 15).toInt(), 3), 75,
+            if (readingCounted < reading) "${f0(reading)} min (${f0(readingCounted)} count: time it for full XP)" else "${f0(reading)} min")
 
         val journal = m["journal.entries"] ?: 0.0
-        xp = (if (journal >= 1) 75 else 0) + (if (journal >= 2) 25 else 0)
+        val journalCounted = if (ctx.newRules) Rules.journalEntries(m).toDouble() else journal
+        xp = (if (journalCounted >= 1) 75 else 0) + (if (journalCounted >= 2) 25 else 0)
         lines += Line("journal", "Journal", "WIS", xp, 100,
-            if (journal != 0.0) "${f0(journal)} entr${if (journal == 1.0) "y" else "ies"}" else "No entry yet")
+            when {
+                journal == 0.0 -> "No entry yet"
+                journalCounted < journal -> "${f0(journal)} entr${if (journal == 1.0) "y" else "ies"}, ${f0(m["journal.words"] ?: 0.0)} words (write ${f0(if (journalCounted < 1) Rules.JOURNAL_WORDS else Rules.JOURNAL_WORDS_SECOND)}+ in the app for XP)"
+                else -> "${f0(journal)} entr${if (journal == 1.0) "y" else "ies"}"
+            })
 
         // Screen time only counts once the phone has synced that day, so a missing day isn't read as 0 minutes.
         val synced = "screen.total_minutes" in m
@@ -159,8 +176,16 @@ object Game {
 
         // PER: less distraction. YouTube and social media.
         val yt = ctx.youtube
-        lines += Line("youtube", "YouTube", "PER", if (synced && yt <= 60) 50 else 0, 50,
-            if (synced) "${f0(yt)} min (limit 60)" else "Phone not synced")
+        // From the 1.0 rules: 50 for 20 min or less, 25 up to 60 min.
+        val ytXp = when {
+            !synced -> 0
+            !ctx.newRules -> if (yt <= 60) 50 else 0
+            yt <= YOUTUBE_FULL_MINUTES -> 50
+            yt <= 60 -> 25
+            else -> 0
+        }
+        lines += Line("youtube", "YouTube", "PER", ytXp, 50,
+            if (!synced) "Phone not synced" else if (ctx.newRules) "${f0(yt)} min (20 or less: 50, up to 60: 25)" else "${f0(yt)} min (limit 60)")
 
         val social = m["screen.social_media_minutes"] ?: 0.0
         val target = ctx.socialTarget
@@ -176,6 +201,7 @@ object Game {
     /** The day's max for what this person tracks. */
     fun dailyMax(profile: Profile): Int = scoreDay(emptyMap(), Ctx(), profile).sumOf { it.max }
 
+    const val YOUTUBE_FULL_MINUTES = 20.0
     const val WELL_RESTED_MINUTES = 450.0
     const val WELL_RESTED_BONUS = 0.10
 
@@ -219,6 +245,46 @@ object Game {
             p1 >= 2 * p2 -> CharacterClass(Perks.PURE_CLASSES.getValue(first), listOf(first), "Pure ${ability(first)}")
             else -> CharacterClass(Perks.DUAL_CLASSES.getValue(setOf(first, second)), listOf(first, second),
                 "${ability(first)} + ${ability(second)}")
+        }
+    }
+
+    /** The class from the 1.0 rules looks at the last 28 days. */
+    const val CLASS_DAYS = 28
+    /** Lines that fill up without effort count half toward the class, so effort decides it. */
+    val PASSIVE_LINES = setOf("connect", "youtube", "social", "heart")
+    const val PASSIVE_WEIGHT = 0.5
+    /** A group needs this share of its best line's XP over the period before it can name a class. */
+    const val CLASS_MIN_RATE = 0.10
+
+    /** Each group's effort over the days given: its best line's share of that line's max, passive lines at half. */
+    fun recentPower(history: List<List<Line>>): Map<String, Double> {
+        val sum = mutableMapOf<String, Double>()
+        val max = mutableMapOf<String, Double>()
+        for (lines in history) for (l in lines) {
+            sum[l.key] = (sum[l.key] ?: 0.0) + maxOf(0, l.xp)
+            max[l.key] = (max[l.key] ?: 0.0) + l.max
+        }
+        return Perks.GROUPS.mapValues { (_, g) ->
+            g.stats.filter { (max[it] ?: 0.0) > 0 }.maxOfOrNull {
+                sum.getValue(it) / max.getValue(it) * (if (it in PASSIVE_LINES) PASSIVE_WEIGHT else 1.0)
+            } ?: 0.0
+        }
+    }
+
+    /** The class from the last 28 days of effort: the two strongest groups, a pure class when one is twice the other. */
+    fun recentClass(history: List<List<Line>>): CharacterClass {
+        val power = recentPower(history)
+        val order = power.keys.sortedByDescending { power.getValue(it) }
+        val first = order[0]
+        val second = order[1]
+        val ability = { g: String -> Perks.GROUPS.getValue(g).ability }
+        val p1 = power.getValue(first)
+        val p2 = power.getValue(second)
+        return when {
+            history.size < 3 || p1 < CLASS_MIN_RATE -> CharacterClass("Adventurer", emptyList(), "Keep going for a few days to find your class")
+            p1 >= 2 * p2 -> CharacterClass(Perks.PURE_CLASSES.getValue(first), listOf(first), "Pure ${ability(first)} (last 4 weeks)")
+            else -> CharacterClass(Perks.DUAL_CLASSES.getValue(setOf(first, second)), listOf(first, second),
+                "${ability(first)} + ${ability(second)} (last 4 weeks)")
         }
     }
 
@@ -293,7 +359,7 @@ object Game {
         // What this person tracks: switched-off activities are left out of the XP and the vitals.
         profile: Profile = Profile.KEVIN,
         // Test B hooks: an extra XP buff for a day, and a different vitals engine. The defaults are the live rules.
-        extraBuff: ((LocalDate, List<Line>) -> Buff?)? = null,
+        extraBuff: ((LocalDate, List<Line>) -> List<Buff>)? = null,
         vitalsRun: (List<Vitals.DayInput>, Double) -> List<Vitals.BarState> = Vitals::run,
     ): State {
         val days = profile.stripDays(allDays)
@@ -313,6 +379,10 @@ object Game {
         var todayLines: List<Line> = emptyList()
         var todayBuffs: List<Buff> = emptyList()
         val vitalDays = mutableListOf<Vitals.DayInput>()
+        val goalMetric = profile.goal?.metric ?: Profile.CATCH_METRIC
+        var goalBest: Double? = null
+        // Each day's line XP, for the class (the last [CLASS_DAYS] days of effort).
+        val lineHistory = mutableListOf<List<Line>>()
 
         var d = lookback
         while (d <= day) {
@@ -332,6 +402,7 @@ object Game {
                 val ctx = Ctx(
                     rhrBase = avg(rhrSeen.takeLast(30)), hrvBase = avg(hrvSeen.takeLast(30)),
                     youtube = youtube, socialTarget = profile.socialTarget(days, d),
+                    newRules = Rules.on(d), goalBestBefore = goalBest,
                 )
                 val lines = scoreDay(m, ctx, profile)
                 vitalDays += Vitals.DayInput(d, m, youtube)
@@ -360,7 +431,7 @@ object Game {
                     buffs += Buff("Clear Mind", "Social media under your target (${f0(ctx.socialTarget)} min, $cut% cut): +$cut% XP", extra)
                     xp += extra
                 }
-                extraBuff?.invoke(d, lines)?.let {
+                extraBuff?.invoke(d, lines)?.forEach {
                     buffs += it
                     xp += it.xp
                 }
@@ -378,11 +449,13 @@ object Game {
                     // A stat's XP never drops below 0, so a bad social media day can't undo levels.
                     statXp[line.key] = maxOf(0.0, (statXp[line.key] ?: 0.0) + line.xp)
                 }
+                lineHistory += lines.map { it.copy() }
                 if (d == day) {
                     todayLines = lines
                     todayBuffs = buffs
                 }
             }
+            m[goalMetric]?.takeIf { it > 0 }?.let { goalBest = maxOf(goalBest ?: it, it) }
             m["health.resting_heart_rate"]?.let { rhrSeen += it }
             m["health.hrv_rmssd"]?.let { hrvSeen += it }
             d = d.plusDays(1)
@@ -402,7 +475,7 @@ object Game {
         }
         return State(
             date = day, level = levelFor(total.toDouble()), totalXp = total, dayNumber = history.size,
-            characterClass = characterClass(stats), title = top.title,
+            characterClass = if (Rules.on(day)) recentClass(lineHistory.takeLast(CLASS_DAYS)) else characterClass(stats), title = top.title,
             todayXp = history.lastOrNull()?.xp ?: 0, dailyMax = dailyMax(profile), buffs = todayBuffs, lines = todayLines,
             avgDailyXp14d = recent?.let { pyRound(it) }, daysToMaxLevel = daysLeft,
             streaks = streaks(history).map {

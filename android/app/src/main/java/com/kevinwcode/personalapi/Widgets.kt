@@ -33,7 +33,7 @@ import java.time.LocalDateTime
  *  - Vitals: the day badge (Prime Condition, Steady, Rest Day) and HP, Stamina, Mana and Focus with each bar's state;
  *  - Character: level, class, XP to the next level and today's quests (the list shows when the widget is tall enough);
  *  - Food log: the two-tap meal tiles. Tap a meal, then how it was; tap the same choice again to undo it;
- *  - Quick log: +250 ml water, +1 coffee and a journal entry in one tap.
+ *  - Quick log: +250 ml water and +1 coffee in one tap; Journal opens the app's journal box.
  *
  * All of them follow the theme chosen in the app ([WidgetTheme]) and are worked out from the phone's own data, the same
  * answers the dashboard gets ([PhoneApi], [WidgetCards]). They redraw with the Today widget: after each sync, after
@@ -225,6 +225,14 @@ object Widgets {
         return views
     }
 
+    /** Opens the app at a page (as a reminder's tap does). */
+    private fun openApp(context: Context, page: String, code: Int): PendingIntent {
+        val intent = Intent(context, DashboardActivity::class.java).putExtra(ReminderAlarm.EXTRA_OPEN, page)
+            .setData(Uri.parse("personalapi-widget://open/$page"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(context, 100 + code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
     private fun action(context: Context, action: String, vararg extras: Pair<String, String>): PendingIntent {
         val intent = Intent(context, WidgetActions::class.java).setAction(action)
             // A different address per button, so each button keeps its own extras.
@@ -366,7 +374,9 @@ object Widgets {
             views.setTextViewText(sub, b.sub)
             views.setTextColor(title, t.ink)
             views.setTextColor(sub, t.sub)
-            views.setOnClickPendingIntent(tileId, action(context, ACTION_QUICK, EXTRA_WHAT to b.action))
+            views.setOnClickPendingIntent(tileId,
+                if (b.action == WidgetCards.ACTION_JOURNAL) openApp(context, WidgetCards.JOURNAL_PAGE, i)
+                else action(context, ACTION_QUICK, EXTRA_WHAT to b.action))
         }
         val water = buttons.first().fraction ?: 0.0
         views.setImageViewBitmap(R.id.k0_bar, bar(t, water, t.accent, height = 12))
