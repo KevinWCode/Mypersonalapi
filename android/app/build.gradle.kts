@@ -26,20 +26,37 @@ android {
     // The dashboard page is the PC server's own file, bundled so the app can show it without the server.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/dashboard"))
 
+    // The release (Play Store) key is never in the repository. CI writes it from the repository's secrets
+    // (RELEASE_KEYSTORE_BASE64 and the three passwords below); without them a release build is left unsigned.
+    val releaseStore = System.getenv("RELEASE_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+
     signingConfigs {
         // A fixed key so each new APK installs over the last one instead of needing an uninstall.
-        // Only for sideloading onto Kevin's own phone; this app is never published.
+        // For test downloads only (it's the public debug key); store builds use the release key.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = releaseStore
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("debug")
+        }
+        release {
+            // No shrinking: the page talks to the app through @JavascriptInterface methods, which R8 would rename.
+            isMinifyEnabled = false
+            if (releaseStore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 

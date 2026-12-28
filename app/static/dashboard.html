@@ -1881,12 +1881,41 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
           btn('Open PC dashboard', function () { window.PhoneApp.openPcDashboard(); }, true)) : null,
         el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, "Clear today's manual entries"),
           el('span', null, SET.manual_today + ' today: quick log taps, sets and bests. Meals and watch data stay.')),
-          btn('Clear', function () { window.PhoneApp.clearToday(); }, true))));
+          btn('Clear', function () { window.PhoneApp.clearToday(); }, true)),
+        window.PhoneApp.deleteAllData ? deleteRow() : null));
     if (srv.enabled) details.open = true;
     return el('section', { class: 'card', 'aria-label': 'Backup' },
       el('div', { class: 'card-head' }, el('h2', null, 'Backup'), el('span', { class: 'note' }, 'You pick where the file goes')),
       el('div', { class: 'row' }, btn('Back up to a file', function () { window.PhoneApp.backup(); }), btn('Restore from a file', function () { window.PhoneApp.restore(); }, true)),
       details);
+  }
+
+  // Deleting everything takes typing DELETE, so it can't happen by a stray tap.
+  function deleteRow() {
+    var box = el('input', { type: 'text', autocomplete: 'off', placeholder: 'Type DELETE', 'aria-label': 'Type DELETE to confirm' });
+    return el('div', null,
+      el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, 'Delete all my data'),
+        el('span', null, 'Removes your history, meals, character, settings and keys from this phone and closes the app. Back up first if you might want it again. Health Connect keeps its own data; remove this app\'s access there too if you like.'))),
+      el('div', { class: 'row' }, box, btn('Delete everything', function () {
+        var err = window.PhoneApp.deleteAllData(box.value);
+        if (err) toast(err);
+      }, true)));
+  }
+
+  var PRIVACY_URL = 'https://github.com/KevinWCode/Mypersonalapi/blob/rework/docs/privacy.md';
+  function privacyCard() {
+    function line(title, text) { return el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, title), el('span', null, text))); }
+    return el('section', { class: 'card', id: 'privacy-card', 'aria-label': 'Privacy' },
+      el('div', { class: 'card-head' }, el('h2', null, 'Privacy'), el('span', { class: 'note' }, 'No account, nothing sent to us')),
+      el('div', null,
+        line('Everything stays on this phone', 'Your history, meals and character are stored only in this app. There is no account and no server of ours, and nothing is sold or shared.'),
+        line('Health Connect (read only)', 'Sleep, steps, heart rate, resting heart rate, HRV, SpO2 and workouts, to fill your quests, attributes and vitals. The app never writes to Health Connect.'),
+        line('Usage access', 'Minutes in social media apps, YouTube and calling or messaging apps, counted on the phone for your screen time quests. The app never sees what you do inside them.'),
+        line('Only when you choose', 'A backup goes where you pick. GitHub and Alpaca are reached only if you add their keys. Feedback opens your own email app.'),
+        line('Delete any time', 'Delete all my data, under Backup, removes everything from this phone.')),
+      el('div', { class: 'row' }, btn('Full privacy policy', function () {
+        if (window.PhoneApp.openLink) window.PhoneApp.openLink(PRIVACY_URL); else window.open(PRIVACY_URL, '_blank');
+      }, true)));
   }
 
   function renderApp(force) {
@@ -1904,7 +1933,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var early = SET.reminders && !SET.reminders.chosen;
     $('set-top').replaceChildren(setupCard());
     if (early) $('set-top').append(remindersCard());
-    $('set-rest').replaceChildren(trainingCard(), targetsCard(), early ? '' : remindersCard() || '', improveCard(), connectionsCard(), dataCard());
+    $('set-rest').replaceChildren(trainingCard(), targetsCard(), early ? '' : remindersCard() || '', improveCard(), connectionsCard(), dataCard(), privacyCard());
     window.scrollTo(0, y);
   }
 
@@ -2579,9 +2608,11 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   // The app calls this after a sync and when it comes back to the front (e.g. from a permission screen).
   window.dashboardReload = function () { loadProfile().then(load); };
   // The app opens Settings on first launch and from its Settings shortcut, and reports results (backup, permissions).
+  function showPrivacy() { var c = $('privacy-card'); if (c) c.scrollIntoView(); }
   window.openSettings = function () {
-    if (window.PhoneApp && window.PhoneApp.takeWelcome) window.PhoneApp.takeWelcome();
+    var why = window.PhoneApp && window.PhoneApp.takeWelcome ? window.PhoneApp.takeWelcome() : '';
     if (state.view !== 'info') setView('info'); else renderApp(true);
+    if (why === 'privacy') showPrivacy();
   };
   window.appEvent = function (message) { toast(message); renderApp(true); };
   window.goBack = function () {
@@ -2595,7 +2626,9 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   if (savedView === 'char') savedView = 'testb';
   if (savedView === 'food') savedView = 'quests';
   if (savedView === 'money' || savedView === 'testb' || savedView === 'quests') setView(savedView);
-  if (window.PhoneApp && window.PhoneApp.takeWelcome && window.PhoneApp.takeWelcome()) setView('info');
+  var openWhy = window.PhoneApp && window.PhoneApp.takeWelcome ? window.PhoneApp.takeWelcome() : '';
+  if (openWhy) setView('info');
+  if (openWhy === 'privacy') showPrivacy();
   var saved = +store('range');
   if (RANGES[saved]) state.range = saved;
   loadProfile().then(load);
