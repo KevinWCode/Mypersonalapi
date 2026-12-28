@@ -174,6 +174,16 @@ thead th { font-size: 13px; font-weight: 500; color: var(--muted); text-align: l
 .qbtn { min-height: 96px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; text-align: left; cursor: pointer; font-family: Inter, sans-serif; }
 .qbtn .l { font-size: 14px; font-weight: 600; }
 .qbtn .s { font-size: 13px; color: var(--muted); }
+.qbtn.running { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.qhand { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.qhand button, .tags button { min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 600 13px Inter, sans-serif; cursor: pointer; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tags .lbl { font-size: 13px; color: var(--muted); width: 100%; }
+.tags button[aria-pressed="true"] { background: var(--soft); color: var(--soft-ink); border-color: var(--accent); }
+.journal-box { display: flex; flex-direction: column; gap: 8px; }
+.journal-box textarea { min-height: 110px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 15px Inter, sans-serif; resize: vertical; }
+.journal-box .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.journal-box .count { font-size: 13px; color: var(--muted); }
 .qbtn[aria-pressed="true"] { background: var(--raised); border-color: var(--raised); color: var(--on-raised); }
 .qbtn[aria-pressed="true"] .s { color: var(--dark-sub); }
 /* F1 two-tap meal tiles: four meals, each opening into four qualities */
@@ -592,6 +602,14 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     <span class="note">One tap records it for today</span>
   </div>
   <div class="quick" id="quick"></div>
+  <div class="qhand" id="quick-hand"></div>
+  <div class="journal-box" id="journal-box" hidden>
+    <label for="journal-text"><b>Journal</b> · a few lines about today (10 words or more). It stays on this phone.</label>
+    <textarea id="journal-text" placeholder="What went well, what didn't, what's on your mind…"></textarea>
+    <div class="row"><span class="count" id="journal-count">0 words</span>
+      <span><button class="btn ghost" type="button" id="journal-cancel">Cancel</button> <button class="btn" type="button" id="journal-save">Save entry</button></span></div>
+  </div>
+  <div class="tags" id="day-tags"></div>
   <div class="auth" id="auth" hidden>
     <p id="auth-msg">To log from this page, tap <b>Open dashboard</b> in the Personal API phone app once. On a computer, paste your upload token (INGEST_TOKEN from .env) here instead:</p>
     <form class="row" id="auth-form">
@@ -1441,24 +1459,94 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var buttons = [
       { label: '+250 ml water', icon: ICONS.water, sub: litres(tv('water.ml')) + ' today',
         tap: function () { send([{ metric: 'water.ml', value: 250, unit: 'ml' }], 'Added 250 ml water'); } },
-      { label: '+1 hour reading', icon: ICONS.reading, sub: +read.toFixed(1) + (read === 1 ? ' hour' : ' hours') + ' today',
-        tap: function () { send([{ metric: 'reading.minutes', value: 60, unit: 'minutes' }], 'Added 1 hour of reading'); } },
+      timerButton('reading', 'reading', ICONS.reading),
       workout,
       { label: 'Journal entry', icon: ICONS.journal, pressed: tv('journal.entries') > 0,
-        sub: tv('journal.entries') ? tv('journal.entries') + (tv('journal.entries') === 1 ? ' entry' : ' entries') + ' today' : 'None yet today',
-        tap: function () { send([{ metric: 'journal.entries', value: 1, unit: 'count' }], 'Journal entry logged · Mana and Focus up'); } },
+        sub: tv('journal.entries') ? tv('journal.entries') + (tv('journal.entries') === 1 ? ' entry' : ' entries') + ' · ' + int(tv('journal.words')) + ' words' : 'Write a few lines',
+        tap: function () { openJournal(); } },
       { label: '+1 coffee', icon: ICONS.coffee, sub: cups + (cups === 1 ? ' cup' : ' cups') + ' · ' + cups * CAFFEINE_PER_CUP + ' mg',
         tap: function () { send([{ metric: 'coffee.cups', value: 1, unit: 'cups' }], 'Added a coffee'); } },
-      { label: '+30 min study', icon: ICONS.study, sub: Math.round(tv('study.minutes')) + ' min today',
-        tap: function () { send([{ metric: 'study.minutes', value: 30, unit: 'minutes' }], 'Added 30 min of study'); } }
+      timerButton('study', 'study', ICONS.study)
     ];
     buttons = buttons.filter(function (q) { return q.item !== 'training' || main.length > 0; });
     $('quick').replaceChildren.apply($('quick'), buttons.map(function (q) {
-      var b = el('button', { type: 'button', class: 'qbtn', 'aria-pressed': q.pressed ? 'true' : 'false' },
+      var b = el('button', { type: 'button', class: 'qbtn' + (q.running ? ' running' : ''), 'aria-pressed': q.pressed ? 'true' : 'false' },
         icon(q.icon), el('span', { class: 'l' }, q.label), el('span', { class: 's' }, q.sub));
       b.addEventListener('click', q.tap);
       return b;
     }));
+    // Forgot the timer? Minutes added by hand still count, up to 15 min of reading and 30 of study a day.
+    var hand = [['reading', 15], ['study', 30]].map(function (x) {
+      var b = el('button', { type: 'button' }, '+' + x[1] + ' min ' + x[0]);
+      b.addEventListener('click', function () { send([{ metric: x[0] + '.minutes', value: x[1], unit: 'minutes' }], 'Added ' + x[1] + ' min of ' + x[0] + ' by hand'); });
+      return b;
+    });
+    $('quick-hand').replaceChildren.apply($('quick-hand'), [el('span', null, 'Forgot the timer? Add by hand (counts up to 15 min reading, 30 min study a day):')].concat(hand));
+    renderTags();
+  }
+
+  // ---- Study and reading timers: Start, then Stop logs the minutes (timed minutes earn full XP) ----
+  var TIMER_MAX_MIN = 180;
+  function timerStart(kind) { var t = +store('timer-' + kind); return t > 0 ? t : 0; }
+  function timerButton(kind, name, ic) {
+    var start = timerStart(kind), mins = Math.round(tv(kind + '.minutes'));
+    if (start) {
+      var run = Math.max(0, Math.floor((Date.now() - start) / 60000));
+      return { label: 'Stop ' + name, icon: ic, running: true, pressed: true, sub: run + ' min so far · tap to log',
+        tap: function () { stopTimer(kind, name); } };
+    }
+    return { label: 'Start ' + name, icon: ic, sub: (mins ? mins + ' min today · ' : '') + 'times it for full XP',
+      tap: function () { store('timer-' + kind, String(Date.now())); toast('Timing your ' + name + '. Tap Stop when you finish.'); renderQuick(); } };
+  }
+  function stopTimer(kind, name) {
+    var start = timerStart(kind);
+    store('timer-' + kind, '0');
+    var run = Math.floor((Date.now() - start) / 60000), capped = run > TIMER_MAX_MIN;
+    run = Math.min(run, TIMER_MAX_MIN);
+    if (run < 1) { toast('Under a minute, so nothing was logged'); renderQuick(); return; }
+    send([{ metric: kind + '.minutes', value: run, unit: 'minutes' }, { metric: kind + '.timed_minutes', value: run, unit: 'minutes' }],
+      'Logged ' + run + ' min of ' + name + (capped ? ' (a timer counts up to 3 h)' : ''));
+  }
+  setInterval(function () { if (timerStart('reading') || timerStart('study')) renderQuick(); }, 30000);
+
+  // ---- Journal: a few lines written here (10+ words) count as an entry ----
+  function words(text) { return (text.trim().match(/\S+/g) || []).length; }
+  function openJournal() {
+    $('journal-box').hidden = false;
+    $('journal-text').value = '';
+    $('journal-count').textContent = '0 words';
+    $('journal-text').focus();
+    $('journal-box').scrollIntoView({ block: 'nearest' });
+  }
+  $('journal-text').addEventListener('input', function () {
+    var n = words($('journal-text').value);
+    $('journal-count').textContent = n + (n === 1 ? ' word' : ' words') + (n < 10 ? ' · ' + (10 - n) + ' more to count' : '');
+  });
+  $('journal-cancel').addEventListener('click', function () { $('journal-box').hidden = true; });
+  $('journal-save').addEventListener('click', function () {
+    var text = $('journal-text').value, n = words(text);
+    if (n < 10) { toast('Write at least 10 words for it to count'); return; }
+    var key = 'journal-' + iso(state.today), saved = [];
+    try { saved = JSON.parse(store(key) || '[]'); } catch (e) { saved = []; }
+    saved.push({ at: new Date().toISOString(), text: text });
+    store(key, JSON.stringify(saved));
+    $('journal-box').hidden = true;
+    send([{ metric: 'journal.entries', value: 1, unit: 'count' }, { metric: 'journal.words', value: n, unit: 'count' }],
+      'Journal entry saved · Mana and Focus up');
+  });
+
+  // ---- Context tags: things the watch can't see, so the bars can say why ----
+  var DAY_TAGS = [['drinks', 'Drinks last night'], ['broken_night', 'Broken night'], ['ill', 'Ill'], ['night_shift', 'Night shift']];
+  function renderTags() {
+    var chips = DAY_TAGS.map(function (t) {
+      var on = tv('tag.' + t[0]) > 0;
+      var b = el('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false' }, (on ? '✓ ' : '') + t[1]);
+      b.addEventListener('click', function () {
+        send([{ metric: 'tag.' + t[0], value: on ? 0 : 1, unit: 'count', mode: 'set' }], on ? 'Removed: ' + t[1] : t[1] + ' noted · your bars explain it, no XP lost');
+      });
+      return b;
+    });
+    $('day-tags').replaceChildren.apply($('day-tags'), [el('span', { class: 'lbl' }, 'Anything the watch can’t see today?')].concat(chips));
   }
 
   function renderFuel() {
@@ -1917,6 +2005,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var parts = t.split(':');
     // Daily quests and Today are one screen since 1.0 (older reminders still say "quests").
     setView(parts[0] && parts[0] !== 'quests' ? parts[0] : 'today');
+    if (parts[1] === 'journal') { openJournal(); return; }
+    if (parts[1] === 'reading' || parts[1] === 'study') { var q = $('quick'); if (q) q.scrollIntoView({ block: 'center' }); return; }
     if (parts[1]) { state.foodOpen = parts[1]; renderFood(); }
     var target = parts[1] ? $('food-log') : $('quests');
     if (target && !target.hidden) target.scrollIntoView({ block: 'start' });
@@ -2127,7 +2217,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     } else {
       body = [el('h1', null, 'Meet your character'),
         el('div', { class: 'ob-card' }, el('div', { class: 'ob-hero' }, el('div', { class: 'ob-crest', 'aria-hidden': 'true' }, '1'),
-          el('div', null, el('b', null, 'Level 1 · Adventurer'), el('div', { class: 'ob-lead', style: 'font-size:14px' }, 'Your class appears once one attribute reaches level 2.'))),
+          el('div', null, el('b', null, 'Level 1 · Adventurer'), el('div', { class: 'ob-lead', style: 'font-size:14px' }, 'Your class appears after a few days of effort.'))),
           bars([80, 65, 55, 70])),
         el('p', { class: 'ob-lead' }, 'Your first quest takes a minute:'),
         (function () {
@@ -2238,10 +2328,11 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     x = tick <= 0 ? x + tick : Math.max(x, Math.min(v.max, x + tick));
     return Math.round(Math.max(0, Math.min(top, x)));
   }
+  function hhmm(h) { var t = Math.round(h * 60) % 1440; return pad(Math.floor(t / 60)) + ':' + pad(t % 60); }
   function tickText(v) {
     if (v.tick_per_day >= 0) return 'regenerates ' + v.tick_per_day + ' a day';
     var from = v.tick_from_hour || 0, to = (from + (v.tick_hours || 24)) % 24;
-    return 'drains ' + -v.tick_per_day + ' from ' + pad(from) + ':00 to ' + pad(to) + ':00';
+    return 'drains ' + -v.tick_per_day + ' from ' + hhmm(from) + ' to ' + hhmm(to);
   }
   // ---- Character tab: framed RPG panels (hero, vitals, attributes, equipment, class path, perk tree, level-up) ----
   var GROUP_ORDER = ['str', 'con', 'int', 'wis', 'cha', 'per'];
@@ -2391,7 +2482,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
       }
       if (st) {
         var tag = { over: '★ Overcharge', prime: '★ Prime', steady: 'Steady', low: deb ? deb.name : 'Low' }[st];
-        var drainTxt = v.tick_per_day >= 0 ? tickText(v) : 'drains ' + Math.round(-v.tick_per_day) + ' from 07:00 to 23:00';
+        var drainTxt = v.tick_per_day >= 0 ? tickText(v) : 'drains ' + Math.round(-v.tick_per_day) + ' over 16 h from ' + hhmm(v.tick_from_hour || 7);
         return el('div', { class: 'vital' + (low ? ' low' : '') + (st === 'prime' || st === 'over' ? ' vprime' : ''), title: v.about, style: '--c:' + VITAL_COLOR[v.key] },
           el('div', { class: 'top' }, el('b', { style: '--c:' + VITAL_COLOR[v.key] }, v.name, el('i', { class: 'vstate ' + (st === 'over' ? 'prime' : st) }, tag)),
             el('span', null, now + ' / ' + v.max)),
@@ -2408,8 +2499,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     // Test B only: the Prime Condition badge, earned when all four bars woke up at prime_min or more.
     var prime = null;
     if (g.condition) {
-      var c = g.condition, icon = { prime: '★ ', rest: '☾ ', steady: '◆ ', unknown: '◆ ' }[c.state] || '';
-      prime = el('div', { class: 'prime' + (c.state === 'prime' ? '' : c.state === 'rest' ? ' rest' : ' off') },
+      var c = g.condition, icon = { prime: '★ ', rest: '☾ ', steady: '◆ ', unknown: '◆ ', sick: '✚ ', shift: '☾ ' }[c.state] || '';
+      prime = el('div', { class: 'prime' + (c.state === 'prime' ? '' : c.state === 'rest' || c.state === 'sick' || c.state === 'shift' ? ' rest' : ' off') },
         el('b', null, icon + c.name), el('span', null, c.detail));
     } else if (g.prime_min) {
       var on = g.vitals.every(function (v) { return v.start_of_day >= g.prime_min; });
@@ -2484,9 +2575,14 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var p = PURE_CLASSES[first];
     return { name: p, short: ab[first], hint: 'Get ' + ab[first] + ' to twice ' + ab[second] + '’s level (' + pure + ' more) and you become a pure ' + p + '.' };
   }
+  var CLASS_BY_EFFORT_SINCE = '2026-12-29';
   function renderClassPath(g, ids) {
     ids = ids || LIVE_IDS;
     var box = $(ids.cls), cls = g['class'], nxt = nextClass(g);
+    // From the 1.0 rules (29 Dec 2026) the class comes from the last 4 weeks of effort, not from levels, so the
+    // level-based "next class" guess no longer applies: show the rule's own reason instead.
+    var recent = g.date >= CLASS_BY_EFFORT_SINCE;
+    if (recent) nxt = { name: '?', hint: cls.detail || 'Keep going for a few days to find your class.' };
     var shortOf = function (c) { return c.groups.length === 1 ? groupsByKey(g)[c.groups[0]].ability : c.groups.length ? c.groups.map(function (k) { return groupsByKey(g)[k].ability.charAt(0); }).join('+') : 'ADV'; };
     var nodes = [];
     if (cls.name !== 'Adventurer') nodes.push(['done', 'ADV', 'Adventurer', 'Day 1']);
@@ -2500,7 +2596,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
       path.push(el('div', { class: 'cnode ' + n[0] }, el('div', { class: 'g', 'aria-hidden': 'true' }, n[1]), el('b', null, n[2]), el('span', null, n[3])));
     });
     box.replaceChildren.apply(box, corners().concat([rune('Class path'), el('div', { class: 'cpath' }, path),
-      el('p', { class: 'hint' }, 'Your class comes from your two strongest groups. ', el('b', null, nxt.hint))]));
+      el('p', { class: 'hint' }, recent ? 'Your class comes from your two strongest groups over the last 4 weeks. ' : 'Your class comes from your two strongest groups. ', el('b', null, nxt.hint))]));
   }
 
   function renderPerkTree(g, ids) {
@@ -2669,7 +2765,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var avg = ends.reduce(function (a, b) { return a + b; }, 0) / ends.length;
     var state = c.condition && c.condition.state;
     var grade = state === 'prime' || avg >= 60 ? 'great' : avg >= 40 ? 'good' : avg >= 22 ? 'rough' : 'bad';
-    if (state === 'rest' && grade !== 'bad') grade = 'rough';
+    if ((state === 'rest' || state === 'sick' || state === 'shift') && grade !== 'bad') grade = 'rough';
     var low = c.vitals.slice().sort(function (a, b) { return a.end_of_day - b.end_of_day; })[0];
     var why = c.condition && c.condition.detail ? [c.condition.detail] : [];
     return { grade: grade, title: null, why: why, best: null, help: grade === 'rough' || grade === 'bad' ? low && low.debuff && low.debuff.fix : null };

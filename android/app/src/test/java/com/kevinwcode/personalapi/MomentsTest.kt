@@ -87,6 +87,15 @@ class MomentsTest {
     }
 
     @Test
+    fun recapCountsTheWeeksGoodAndBadDays() {
+        val days = JSONArray(listOf("great", "good", "good", "rough", "good", "bad", "good").mapIndexed { i, g ->
+            JSONObject().put("date", sunday.minusDays(6L - i).toString()).put("grade", g)
+        })
+        val c = Moments.recap(game(history = mapOf(sunday to 400.0)).put("days", days), sunday, null)
+        assertEquals("Level 12 · Ranger. Days: 1 great, 4 good, 1 rough, 1 bad. Best day: Sunday (400 XP).", c.text)
+    }
+
+    @Test
     fun snapshotRoundTrips() {
         val s = Moments.snapshot(game())
         assertEquals(s, Moments.Snapshot.decode(s.encode()))

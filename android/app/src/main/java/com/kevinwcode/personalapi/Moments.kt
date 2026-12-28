@@ -118,9 +118,19 @@ object Moments {
         if (levels > 0) lines += "Up $levels level${if (levels == 1) "" else "s"} to ${who(game)}."
         else lines += "${who(game)}."
         if (ups.isNotEmpty()) lines += ups.take(3).joinToString(", ").replaceFirstChar { it.uppercase() } + "."
+        weekGrades(game)?.let { lines += it }
         w.bestDay?.let { lines += "Best day: ${it.dayOfWeek.name.lowercase().replaceFirstChar { c -> c.uppercase() }} (${count(w.bestXp)} XP)." }
         topStreak(game)?.let { lines += it }
         return Card(title, lines.joinToString(" "))
+    }
+
+    /** "Days: 1 great, 4 good, 2 rough." from the rules' grades for the last 7 days ("days" on /game-b), when given. */
+    fun weekGrades(game: JSONObject): String? {
+        val days = game.optJSONArray("days") ?: return null
+        val grades = (0 until days.length()).map { days.getJSONObject(it).optString("grade") }.filter { it.isNotEmpty() }
+        if (grades.isEmpty()) return null
+        val parts = listOf("great", "good", "rough", "bad").mapNotNull { g -> grades.count { it == g }.takeIf { it > 0 }?.let { "$it $g" } }
+        return "Days: ${parts.joinToString(", ")}."
     }
 
     /** "Longest streak: reading, 9 days." when one is going (3 days or more). */

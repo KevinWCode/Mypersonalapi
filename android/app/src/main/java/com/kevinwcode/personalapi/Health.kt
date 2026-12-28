@@ -94,6 +94,11 @@ object Health {
                 all.map { HealthSources.Session(it.metadata.dataOrigin.packageName, it.startTime, it.endTime, it) }, preferred,
             ).map { it.record }
             out += sleepObservations(day, sessions)
+            // When the main sleep ended: the vital bars' waking day starts here (late risers, night shifts).
+            sessions.maxByOrNull { Duration.between(it.startTime, it.endTime) }?.let { main ->
+                val t = main.endTime.atZone(zone).toLocalTime()
+                out += Observation(day, "sleep.wake_minute", (t.hour * 60 + t.minute).toDouble(), "minutes")
+            }
             // Some apps (Samsung Health among them) don't share resting heart rate: use the calmest 5 minutes of the night.
             if (day !in restingFromRecords) {
                 val samples = sessions.flatMap { s ->
