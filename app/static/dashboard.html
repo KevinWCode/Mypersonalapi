@@ -33,6 +33,7 @@ h1 { margin: 0; font-size: clamp(30px, 7vw, 40px); font-weight: 700; line-height
 nav { display: flex; gap: 8px; flex-wrap: wrap; }
 nav button { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid var(--axis); background: var(--card); color: var(--ink); font: 500 14px var(--font-body); cursor: pointer; }
 nav button[aria-pressed="true"] { background: var(--raised); border-color: var(--raised); color: var(--on-raised); }
+.wrap.labs-off .labs,
 .wrap[data-view="today"] [data-tab]:not([data-tab="today"]),
 .wrap[data-view="quests"] [data-tab]:not([data-tab="quests"]),
 .wrap[data-view="money"] [data-tab]:not([data-tab="money"]),
@@ -461,7 +462,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 
 <header>
   <div>
-    <p class="eyebrow" id="eyebrow">Personal API · Last 7 days</p>
+    <p class="eyebrow labs" id="eyebrow">Personal API · Last 7 days</p>
     <h1 id="title">Freedom gained this week</h1>
   </div>
   <button type="button" class="gear" id="info-btn" aria-label="Settings" aria-pressed="false">
@@ -473,7 +474,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   <button type="button" data-view="today" aria-pressed="true">Today</button>
   <button type="button" data-view="quests" aria-pressed="false">Daily quests</button>
   <button type="button" data-view="testb" aria-pressed="false">Character</button>
-  <button type="button" data-view="money" aria-pressed="false">Money</button>
+  <button type="button" data-view="money" aria-pressed="false" class="labs">Money</button>
 </nav>
 
 <p class="banner" id="banner" hidden></p>
@@ -536,13 +537,13 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 </section>
 <div class="levelup" id="levelup" role="dialog" aria-modal="true" aria-labelledby="lu-h" hidden></div>
 
-<nav aria-label="Time range" id="range" data-tab="today">
+<nav aria-label="Time range" id="range" class="labs" data-tab="today">
   <button type="button" data-days="7" aria-pressed="true">This week</button>
   <button type="button" data-days="30" aria-pressed="false">30 days</button>
   <button type="button" data-days="90" aria-pressed="false">90 days</button>
 </nav>
 
-<section aria-label="Headline" class="headline" data-tab="today">
+<section aria-label="Headline" class="headline labs" data-tab="today">
 <div class="hero">
   <div class="hero-main">
     <p class="sub" id="hero-label">Time reclaimed from social media</p>
@@ -576,9 +577,9 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   <div class="meters" id="meters"></div>
 </section>
 
-<section aria-label="Daily averages" class="tiles" id="tiles" data-tab="today"></section>
+<section aria-label="Daily averages" class="tiles labs" id="tiles" data-tab="today"></section>
 
-<section aria-label="Charts" class="grid two" data-tab="today">
+<section aria-label="Charts" class="grid two labs" data-tab="today">
   <div class="card">
     <div class="card-head">
       <h2>Social media minutes</h2>
@@ -739,7 +740,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     }
     var money = document.querySelector('#tabs button[data-view="money"]');
     if (money) money.hidden = !tracks('money');
-    if (!tracks('money') && state.view === 'money') setView('today');
+    if ((!tracks('money') || !labsOn()) && state.view === 'money') setView('today');
   }
   function loadProfile() {
     return getJSON('/profile').then(function (p) {
@@ -937,10 +938,12 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
       color: better === null ? COLOR.muted : better ? COLOR.good : COLOR.warn };
   }
 
+  // Without the Labs extras, Today is about today, not the week's social media headline.
+  function viewTitle(view) { return VIEW_TITLES[view] || (labsOn() ? RANGES[state.range].title : 'Today'); }
   function renderHeader() {
     var r = RANGES[state.range];
     $('eyebrow').textContent = 'Personal API · ' + r.eyebrow + (state.fetchedAt ? ' · updated ' + clock(state.fetchedAt) : '');
-    $('title').textContent = VIEW_TITLES[state.view] || r.title;
+    $('title').textContent = viewTitle(state.view);
     document.querySelectorAll('#range button').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.days === state.range)); });
   }
 
@@ -963,7 +966,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     document.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === view)); });
     $('info-btn').setAttribute('aria-pressed', String(view === 'info'));
     if (view !== 'info') store('view', view);
-    $('title').textContent = VIEW_TITLES[view] || RANGES[state.range].title;
+    $('title').textContent = viewTitle(view);
     window.scrollTo(0, 0);
     if (view === 'info') renderApp(true);
   }
@@ -982,14 +985,22 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     });
     // In the phone app, the home screen widgets follow the theme too.
     try { if (window.PhoneApp && PhoneApp.setWidgetTheme) PhoneApp.setWidgetTheme(t.id); } catch (e) {}
-    $('themes').replaceChildren.apply($('themes'), THEMES.map(function (x) {
+    var shown = THEMES.filter(function (x) { return labsOn() || CORE_THEMES.indexOf(x.id) >= 0 || x.id === t.id; });
+    $('themes').replaceChildren.apply($('themes'), shown.map(function (x) {
       var b = el('button', { type: 'button', class: 'theme-btn', 'aria-pressed': x.id === t.id ? 'true' : 'false' },
         el('span', { class: 'sample', style: 'background:' + x.sample, 'aria-hidden': 'true' }), x.name);
       b.addEventListener('click', function () { store('theme', x.id); applyTheme(x.id); render(); });
       return b;
     }));
   }
-  applyTheme(store('theme') || 'light');
+  // Labs: the extra screens and themes the 1.0 review moved out of the way (Money, the Today charts, five themes).
+  // A phone that used the app before 1.0 (or the PC's browser) keeps them on; a new install starts with them off.
+  var CORE_THEMES = ['system', 'light', 'fantasy'];
+  if (store('labs') === null) store('labs', !window.PhoneApp || store('theme') || store('view') ? '1' : '0');
+  function labsOn() { return store('labs') !== '0'; }
+  function applyLabs() { $('wrap').classList.toggle('labs-off', !labsOn()); }
+  applyLabs();
+  applyTheme(store('theme') || (labsOn() ? 'light' : 'system'));
 
   function renderHero(cur, prev) {
     var r = RANGES[state.range];
@@ -1918,6 +1929,22 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
       }, true)));
   }
 
+  function labsCard() {
+    return el('section', { class: 'card', 'aria-label': 'Labs' },
+      el('div', { class: 'card-head' }, el('h2', null, 'Labs'), el('span', { class: 'note' }, 'Extras, off for new installs')),
+      el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, 'Show the extras'),
+        el('span', null, 'The Money tab, the history charts on Today and five more themes (Dark, Glass, Neon Grid, Gothic, Quest Board).')),
+        sw('Show the extras', labsOn(), function (on) {
+          store('labs', on ? '1' : '0');
+          applyLabs();
+          applyTheme(store('theme') || 'system');
+          renderHeader();
+          applyProfile();
+          toast(on ? 'Extras shown' : 'Extras hidden');
+          renderApp(true);
+        })));
+  }
+
   function renderApp(force) {
     if (!window.PhoneApp || !window.PhoneApp.state) return;
     renderLogForms();
@@ -1933,7 +1960,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var early = SET.reminders && !SET.reminders.chosen;
     $('set-top').replaceChildren(setupCard());
     if (early) $('set-top').append(remindersCard());
-    $('set-rest').replaceChildren(trainingCard(), targetsCard(), early ? '' : remindersCard() || '', improveCard(), connectionsCard(), dataCard(), privacyCard());
+    $('set-rest').replaceChildren(trainingCard(), targetsCard(), early ? '' : remindersCard() || '', improveCard(), connectionsCard(), dataCard(), labsCard(), privacyCard());
     window.scrollTo(0, y);
   }
 
