@@ -1,6 +1,7 @@
 package com.kevinwcode.personalapi
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.Manifest
 import android.content.Intent
@@ -112,6 +113,7 @@ class DashboardActivity : ComponentActivity() {
         }
         // The dashboard is the first screen now, so it starts the background sync (the settings screen did before).
         SyncWorker.schedule(this)
+        if (intent.getBooleanExtra(EXTRA_PRIVACY, false)) openPrivacy = true
         if (intent.getBooleanExtra(EXTRA_SETTINGS, false)) openSettingsTab()
         openFromReminder(intent)
         loadHealthSources()
@@ -137,6 +139,7 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_PRIVACY, false)) openPrivacy = true
         if (intent.getBooleanExtra(EXTRA_SETTINGS, false)) openSettingsTab()
         openFromReminder(intent)
     }
@@ -158,6 +161,8 @@ class DashboardActivity : ComponentActivity() {
         runOnUiThread { web.evaluateJavascript("window.openSettings && window.openSettings()", null) }
     }
     @Volatile private var openSettingsOnLoad = false
+    /** Health Connect's "privacy policy" link: open Settings scrolled to the privacy card. */
+    @Volatile private var openPrivacy = false
 
     /** A short message for the page to show (and the page then re-reads the settings). */
     private fun tell(message: String) =
@@ -208,15 +213,17 @@ class DashboardActivity : ComponentActivity() {
         @JavascriptInterface
         fun openSettings() = openSettingsTab()
 
-        /** True once, when the page should open on Settings (first launch, or the app's Settings shortcut). */
+        /** Once, when the page should open on Settings: "welcome" (first launch), "privacy" (Health Connect's link), "settings", else "". */
         @JavascriptInterface
         fun takeWelcome(): String {
             val answer = when {
                 welcome -> "welcome"
+                openPrivacy -> "privacy"
                 openSettingsOnLoad -> "settings"
                 else -> ""
             }
             openSettingsOnLoad = false
+            openPrivacy = false
             return answer
         }
 
@@ -370,6 +377,42 @@ class DashboardActivity : ComponentActivity() {
             }
         }
 
+        /** The morning card and Sunday recap: on or off, and this week's recap so far (for the page's recap sheet). */
+        @JavascriptInterface
+        fun moments(): String {
+            val out = JSONObject().put("on", MomentsNotifier.enabled(context))
+            runCatching {
+                val g = PhoneApi(StoreData(context)).handle("GET", "/game-b", null).takeIf { it.status == 200 }?.body ?: return@runCatching
+                val c = MomentsNotifier.recap(context, g, LocalDate.now())
+                out.put("recap", JSONObject().put("title", c.title).put("text", c.text))
+            }
+            return out.toString()
+        }
+
+        @JavascriptInterface
+        fun setMoments(on: Boolean) {
+            MomentsNotifier.setEnabled(context, on)
+            if (on && !notificationsAllowed()) runOnUiThread { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+
+        /** Opens a web page (the privacy policy) in the phone's browser. Only https links. */
+        @JavascriptInterface
+        fun openLink(url: String) {
+            if (!url.startsWith("https://")) return
+            runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+        }
+
+        /**
+         * Deletes everything this app keeps on the phone (history, meals, settings, keys, reminders) and closes the app,
+         * the same as "Clear storage" in Android's app info. Health Connect's own data isn't touched: the app only reads it.
+         */
+        @JavascriptInterface
+        fun deleteAllData(confirm: String): String {
+            if (confirm.trim().uppercase() != "DELETE") return "Type DELETE to confirm"
+            runOnUiThread { getSystemService(ActivityManager::class.java).clearApplicationUserData() }
+            return ""
+        }
+
         /** A set of one of your exercises: reps and weight (lb). Answers "" when saved. */
         @JavascriptInterface
         fun addSet(key: String, reps: String, weight: String): String {
@@ -491,6 +534,9 @@ class DashboardActivity : ComponentActivity() {
     companion object {
         /** Opens the page on its Settings tab (the app's Settings shortcut and Health Connect's privacy link). */
         const val EXTRA_SETTINGS = "settings"
+
+        /** Opens Settings at the privacy card (Health Connect's "privacy policy" link). */
+        const val EXTRA_PRIVACY = "privacy"
 
         /** Short status for the Phone app card: what's switched on and the last sync. */
         fun statusText(context: Context): String {

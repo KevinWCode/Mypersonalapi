@@ -35,6 +35,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - run: mv app/build/outputs/apk/debug/app-debug.apk personal-api.apk
+      # Store build: only when the release key is saved in the repository's secrets (Settings > Secrets > Actions).
+      - name: Release build (Play Store)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then echo "No release key in secrets: skipping the store build"; exit 0; fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon bundleRelease assembleRelease
+          mkdir -p release-out
+          cp app/build/outputs/bundle/release/app-release.aab release-out/personal-api-release.aab
+          cp app/build/outputs/apk/release/app-release.apk release-out/personal-api-release.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+      - if: hashFiles('android/release-out/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-api-release
+          path: android/release-out/
       - uses: actions/upload-artifact@v4
         with:
           name: personal-api-apk

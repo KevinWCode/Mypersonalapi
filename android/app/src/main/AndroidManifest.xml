@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A short buzz when a quest fills (the page calls navigator.vibrate). No prompt: a normal permission. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Log reminders (Android 13+ asks once, when a reminder frequency is picked). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sets the next reminder's alarm again after the phone restarts. -->
