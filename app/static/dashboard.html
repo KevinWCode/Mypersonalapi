@@ -315,6 +315,30 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 @keyframes vglow { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent), 0 0 20px color-mix(in srgb, var(--c) 75%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .vital.vprime .track { animation: none; } }
 /* Level-up popup */
+/* First run: four short screens before the app (what it is, connect, your goals, meet your character). */
+.onboard { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--page, var(--bg)); background-color: var(--bg); color: var(--ink); overflow-y: auto; padding: 28px 20px 24px; }
+.onboard .ob-dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; }
+.onboard .ob-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); }
+.onboard .ob-dots i.on { width: 22px; background: var(--accent); }
+.onboard .ob-body { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 520px; width: 100%; margin: 0 auto; }
+.onboard h1 { font-family: var(--font-head, inherit); font-size: 30px; line-height: 1.15; margin: 0; }
+.onboard .ob-lead { font-size: 16px; color: var(--muted); margin: 0; }
+.onboard .ob-card { background: var(--card); border: var(--card-border, 1px solid var(--line)); border-radius: var(--radius, 16px); box-shadow: var(--shadow, none); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.onboard .ob-hero { display: flex; gap: 14px; align-items: center; }
+.onboard .ob-crest { width: 64px; height: 64px; border-radius: 32px; display: grid; place-items: center; font: 700 24px var(--font-head, inherit); color: var(--on-raised, #fff); background: var(--raised, var(--accent)); border: 2px solid var(--accent); flex: none; }
+.onboard .ob-bars { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.onboard .ob-bars .ob-bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.onboard .ob-bars .ob-bar b { display: block; height: 100%; background: var(--accent); }
+.onboard .ob-promise { display: flex; gap: 12px; align-items: flex-start; }
+.onboard .ob-promise .n { flex: none; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--accent); color: var(--bg); font-weight: 700; }
+.onboard .ob-promise b { display: block; }
+.onboard .ob-promise span { color: var(--muted); font-size: 14px; }
+.onboard .ob-foot { display: flex; gap: 10px; justify-content: space-between; align-items: center; max-width: 520px; width: 100%; margin: 20px auto 0; }
+.onboard .ob-foot .btn { flex: 1; min-height: 50px; font-size: 16px; background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.onboard .ob-skip { background: none; border: 0; color: var(--muted); font: inherit; min-height: 44px; padding: 0 12px; cursor: pointer; }
+.onboard .ob-quest { width: 100%; text-align: left; font: inherit; color: inherit; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; border: 1px dashed var(--accent); }
+.onboard .ob-quest.done { border-style: solid; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.onboard .ob-quest .xp { margin-left: auto; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .levelup { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 70px 16px 24px; background: rgba(0,0,0,.6) radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 30%, transparent), rgba(0,0,0,.85) 70%); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); overflow-y: auto; }
 .lu-card { position: relative; width: min(380px, 100%); padding: 64px 20px 22px; text-align: center; background: var(--raised); color: var(--on-raised); border: 1px solid var(--raised-fill); border-radius: var(--radius); box-shadow: 0 0 40px color-mix(in srgb, var(--raised-fill) 45%, transparent); display: flex; flex-direction: column; gap: 10px; }
 .lu-card::after { content: ''; position: absolute; inset: 6px; border: 1px solid var(--reward-raised); opacity: .4; border-radius: max(0px, calc(var(--radius) - 6px)); pointer-events: none; }
@@ -699,6 +723,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 </section>
 
 </main>
+<div class="onboard" id="onboard" role="dialog" aria-modal="true" aria-label="Welcome" hidden></div>
 <div id="tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-text"></span><button type="button" id="toast-undo">Undo</button></div>
 
@@ -1945,6 +1970,108 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
         })));
   }
 
+  // ---- first run ----
+  // A new install opens on four short screens instead of Settings: what this is, connect your data (with the why),
+  // what you train and what matters to you, then your character and a first quest you can finish in a minute.
+  var FOCUS = [['sleep', 'Sleep better'], ['move', 'Move more'], ['screen', 'Less scrolling'], ['mind', 'Read and learn'], ['fuel', 'Eat and drink well']];
+  var ob = { step: 0, water: false };
+  function focusList() { try { return JSON.parse(store('focus') || '[]'); } catch (e) { return []; } }
+  function obState() { try { SET = JSON.parse(window.PhoneApp.state()); } catch (e) {} return SET || {}; }
+  function startOnboarding() { ob.step = 0; $('onboard').hidden = false; renderOnboarding(); }
+  function endOnboarding() {
+    store('onboarded', '1');
+    $('onboard').hidden = true;
+    setView('quests');
+    loadProfile().then(load);
+  }
+  function renderOnboarding() {
+    var host = $('onboard');
+    if (!host || host.hidden) return;
+    var S = obState(), body, next = 'Continue', canSkip = false;
+    var dots = el('div', { class: 'ob-dots', 'aria-hidden': 'true' }, [0, 1, 2, 3].map(function (i) { return el('i', { class: i === ob.step ? 'on' : '' }); }));
+    function bars(vals) {
+      var kids = [];
+      [['HP', vals[0]], ['Stamina', vals[1]], ['Mana', vals[2]], ['Focus', vals[3]]].forEach(function (b) {
+        kids.push(el('span', null, b[0]), el('span', { class: 'ob-bar' }, el('b', { style: 'width:' + b[1] + '%' })));
+      });
+      return el('div', { class: 'ob-bars' }, kids);
+    }
+    function promise(n, title, text) { return el('div', { class: 'ob-promise' }, el('span', { class: 'n' }, String(n)), el('div', null, el('b', null, title), el('span', null, text))); }
+    if (ob.step === 0) {
+      body = [el('h1', null, 'Level up your real life'),
+        el('p', { class: 'ob-lead' }, 'You are the character. Sleep, steps, workouts and less scrolling earn XP, and your character shows who you\'re becoming.'),
+        el('div', { class: 'ob-card' }, el('div', { class: 'ob-hero' }, el('div', { class: 'ob-crest', 'aria-hidden': 'true' }, '1'),
+          el('div', null, el('b', null, 'Level 1 · Adventurer'), el('div', { class: 'ob-lead', style: 'font-size:14px' }, 'Six attributes, four vitals, a class that grows from what you do'))),
+          bars([80, 65, 55, 70])),
+        promise(1, 'Your day levels you up', 'Mostly automatically. You tap a few things: water, a meal, reading, a workout.'),
+        promise(2, 'See who you\'re becoming', 'Good days look and feel like good days. On rough days the app shows why, and one thing that helps.'),
+        el('p', { class: 'ob-lead', style: 'font-size:13px' }, 'No account. Everything stays on this phone.')];
+      next = 'Get started';
+    } else if (ob.step === 1) {
+      var h = S.health || { available: false, granted: 0, total: 1 }, healthOk = h.available && h.granted >= h.total - 1;
+      function row(ok, title, why, allow) {
+        return el('div', { class: 'set-row' },
+          el('div', { class: 'lead' }, el('span', { class: 'status-dot' + (ok ? ' ok' : ''), 'aria-hidden': 'true' }, ok ? '✓' : '·'),
+            el('div', { class: 'what' }, el('b', null, title), el('span', null, why))),
+          ok || !allow ? null : btn('Allow', allow));
+      }
+      body = [el('h1', null, 'Let it fill itself in'),
+        el('p', { class: 'ob-lead' }, 'Most quests complete on their own from your phone and watch. Allow what you\'re happy with; you can change it later in Settings.'),
+        el('div', { class: 'ob-card' },
+          row(healthOk, 'Health Connect', !h.available ? 'Not available on this phone' : 'Sleep, steps, heart rate and workouts from your watch or phone. Read only: the app never writes to it.',
+            h.available ? function () { window.PhoneApp.allowHealth(); } : null),
+          row(!!S.usage, 'Screen time', 'Counts minutes in social media and YouTube on the phone, for your Focus and screen time quests. It never sees what you do in them.',
+            function () { window.PhoneApp.allowUsage(); }),
+          row(!!S.background, 'Background sync', 'So your quests keep filling while the app is closed.', function () { window.PhoneApp.allowBackground(); }))];
+      canSkip = !(healthOk && S.usage);
+    } else if (ob.step === 2) {
+      var t = (S.profile && S.profile.training) || '', chosen = focusList();
+      body = [el('h1', null, 'What do you want to work on?'),
+        el('p', { class: 'ob-lead' }, 'Pick up to three. Their quests come first on your day.'),
+        el('div', { class: 'picks' }, FOCUS.map(function (f) {
+          var on = chosen.indexOf(f[0]) >= 0;
+          return pick(f[1], on, function () {
+            var list = on ? chosen.filter(function (x) { return x !== f[0]; }) : chosen.concat([f[0]]);
+            if (list.length > 3) { toast('Up to three'); return; }
+            store('focus', JSON.stringify(list));
+            renderOnboarding();
+          });
+        })),
+        el('h2', { style: 'margin:8px 0 0' }, 'Do you train?'),
+        el('p', { class: 'ob-lead', style: 'font-size:14px' }, 'Names your training quest. Watch workouts count either way.'),
+        el('div', { class: 'picks' }, TRAININGS.map(function (name) {
+          return pick(name, t === name, function () { saveSetting({ training: name }, 'Training: ' + name); renderOnboarding(); });
+        }).concat([pick('Not right now', !t, function () { saveSetting({ training: '' }, 'No training tracked'); renderOnboarding(); })]))];
+    } else {
+      body = [el('h1', null, 'Meet your character'),
+        el('div', { class: 'ob-card' }, el('div', { class: 'ob-hero' }, el('div', { class: 'ob-crest', 'aria-hidden': 'true' }, '1'),
+          el('div', null, el('b', null, 'Level 1 · Adventurer'), el('div', { class: 'ob-lead', style: 'font-size:14px' }, 'Your class appears once one attribute reaches level 2.'))),
+          bars([80, 65, 55, 70])),
+        el('p', { class: 'ob-lead' }, 'Your first quest takes a minute:'),
+        (function () {
+          var q = el('button', { type: 'button', class: 'ob-quest' + (ob.water ? ' done' : ''), 'aria-pressed': String(ob.water) },
+            icon(ICONS.water), el('span', null, el('b', null, ob.water ? 'Done: a glass of water' : 'Drink a glass of water'), el('br'),
+              el('small', null, ob.water ? 'Stamina and Focus are up' : 'Tap when you\'ve had it')), el('span', { class: 'xp' }, ob.water ? '✓' : '+250 ml'));
+          q.addEventListener('click', function () {
+            if (ob.water) return;
+            send([{ metric: 'water.ml', value: 250, unit: 'ml' }], 'First quest done: 250 ml water').then(function (ok) { if (ok) { ob.water = true; buzz(); renderOnboarding(); } });
+          });
+          return q;
+        })(),
+        el('p', { class: 'ob-lead', style: 'font-size:14px' }, 'Tonight your sleep fills its own quest. Check back tomorrow morning.')];
+      next = 'Start my day';
+    }
+    var foot = el('div', { class: 'ob-foot' },
+      ob.step > 0 ? el('button', { type: 'button', class: 'ob-skip' }, 'Back') : el('span'),
+      canSkip ? el('button', { type: 'button', class: 'ob-skip' }, 'Skip for now') : null,
+      btn(next, function () { if (ob.step < 3) { ob.step++; renderOnboarding(); host.scrollTop = 0; } else endOnboarding(); }));
+    if (ob.step > 0) foot.firstChild.addEventListener('click', function () { ob.step--; renderOnboarding(); });
+    if (canSkip) foot.children[1].addEventListener('click', function () { ob.step++; renderOnboarding(); });
+    host.replaceChildren(dots, el('div', { class: 'ob-body' }, body), foot);
+  }
+  // A short vibration where the phone allows it (quest done, level up).
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {} }
+
   function renderApp(force) {
     if (!window.PhoneApp || !window.PhoneApp.state) return;
     renderLogForms();
@@ -2638,10 +2765,11 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   function showPrivacy() { var c = $('privacy-card'); if (c) c.scrollIntoView(); }
   window.openSettings = function () {
     var why = window.PhoneApp && window.PhoneApp.takeWelcome ? window.PhoneApp.takeWelcome() : '';
+    if (why === 'welcome' && !store('onboarded')) { startOnboarding(); return; }
     if (state.view !== 'info') setView('info'); else renderApp(true);
     if (why === 'privacy') showPrivacy();
   };
-  window.appEvent = function (message) { toast(message); renderApp(true); };
+  window.appEvent = function (message) { toast(message); renderApp(true); renderOnboarding(); };
   window.goBack = function () {
     if (state.view !== 'info') return false;
     setView(store('view') || 'today');
@@ -2654,7 +2782,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   if (savedView === 'food') savedView = 'quests';
   if (savedView === 'money' || savedView === 'testb' || savedView === 'quests') setView(savedView);
   var openWhy = window.PhoneApp && window.PhoneApp.takeWelcome ? window.PhoneApp.takeWelcome() : '';
-  if (openWhy) setView('info');
+  if (openWhy === 'welcome' && !store('onboarded')) startOnboarding();
+  else if (openWhy) setView('info');
   if (openWhy === 'privacy') showPrivacy();
   var saved = +store('range');
   if (RANGES[saved]) state.range = saved;
