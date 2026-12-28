@@ -20,7 +20,7 @@ android {
         applicationIdSuffix = ".rework"
         versionNameSuffix = "-rework"
         manifestPlaceholders["appLabel"] = "Personal API Rework"
-        manifestPlaceholders["appIcon"] = "@android:drawable/ic_menu_edit"
+        manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
     }
 
     // The dashboard page is the PC server's own file, bundled so the app can show it without the server.
