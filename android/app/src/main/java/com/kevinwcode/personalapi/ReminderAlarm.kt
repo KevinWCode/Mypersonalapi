@@ -169,7 +169,8 @@ object ReminderAlarm {
 
     private val TIER_COLOURS = mapOf("Green" to "#3FB46B", "Amber" to "#E0A030", "Red" to "#E0533A", "Protein-rich" to "#7FA2FF")
 
-    private class Button(val label: CharSequence, val extras: Map<String, String>)
+    /** A notification button. [open] set: it opens the app at that page instead of logging (the journal needs words). */
+    private class Button(val label: CharSequence, val extras: Map<String, String>, val open: String? = null)
 
     private fun buttons(item: Reminders.Item): List<Button> = when {
         item.isMeal -> Food.QUALITIES.map { tier ->
@@ -179,8 +180,9 @@ object ReminderAlarm {
             Button(text, mapOf(EXTRA_WHAT to "meal", EXTRA_MEAL to item.title, EXTRA_TIER to tier))
         }
         item == Reminders.Item.WATER -> listOf(Button("+250 ml", mapOf(EXTRA_WHAT to "water250")), Button("+500 ml", mapOf(EXTRA_WHAT to "water500")))
-        item == Reminders.Item.READING -> listOf(Button("+30 min", mapOf(EXTRA_WHAT to "read30")), Button("+1 hour", mapOf(EXTRA_WHAT to "read60")))
-        else -> listOf(Button("Journal entry done", mapOf(EXTRA_WHAT to "journal")))
+        // Hand-added reading counts up to Rules.HAND_READING_MINUTES for XP; the timer in the app counts it all.
+        item == Reminders.Item.READING -> listOf(Button("+15 min", mapOf(EXTRA_WHAT to "read15")), Button("Open timer", emptyMap(), "quests:reading"))
+        else -> listOf(Button("Write entry", emptyMap(), "quests:journal"))
     }
 
     private fun post(context: Context, id: Int, title: String, text: String, ask: Reminders.Item?, page: String, pause: Boolean = false) {
@@ -223,11 +225,16 @@ object ReminderAlarm {
                     views.setViewVisibility(viewId, View.GONE)
                 } else {
                     views.setTextViewText(viewId, button.label)
-                    val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_LOG)
-                    button.extras.forEach { (k, v) -> intent.putExtra(k, v) }
-                    views.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(
-                        context, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    ))
+                    val pending = if (button.open != null) {
+                        val go = Intent(context, DashboardActivity::class.java).putExtra(EXTRA_OPEN, button.open)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        PendingIntent.getActivity(context, id * 10 + i, go, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    } else {
+                        val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_LOG)
+                        button.extras.forEach { (k, v) -> intent.putExtra(k, v) }
+                        PendingIntent.getBroadcast(context, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    }
+                    views.setOnClickPendingIntent(viewId, pending)
                 }
             }
             b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(views)
@@ -257,9 +264,9 @@ object ReminderAlarm {
             }
             "water250" -> { data.log(today, listOf(ManualLog.Entry("water.ml", 250.0, "ml"))); "Added 250 ml water" }
             "water500" -> { data.log(today, listOf(ManualLog.Entry("water.ml", 500.0, "ml"))); "Added 500 ml water" }
-            "read30" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 30.0, "minutes"))); "Added 30 min of reading" }
-            "read60" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 60.0, "minutes"))); "Added 1 hour of reading" }
-            "journal" -> { data.log(today, listOf(ManualLog.Entry("journal.entries", 1.0, "count"))); "Journal entry logged" }
+            "read15" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 15.0, "minutes"))); "Added 15 min of reading" }
+            // Old notifications still on screen from before the update.
+            "read30", "read60" -> { data.log(today, listOf(ManualLog.Entry("reading.minutes", 15.0, "minutes"))); "Added 15 min of reading (time longer reads in the app)" }
             "social_done", "social_continue" -> {
                 NotificationManagerCompat.from(context).cancel(SOCIAL_WARNING_ID)
                 val note = if (intent.getStringExtra(EXTRA_WHAT) == "social_done") "Nice. The rest of today is yours" else "Okay, your call. No more nudges for a while"

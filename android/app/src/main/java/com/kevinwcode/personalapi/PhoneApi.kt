@@ -58,7 +58,7 @@ class PhoneApi(private val data: Data, private val today: () -> LocalDate = Loca
             // Test B: the same character with the trial vitals rules (TestB.kt), for the Test B tab.
             method == "GET" && path == "/game-b" -> {
                 val day = date("date") ?: today()
-                TestB.buildWithCondition(data.days(), day, gameStart = data.gameStart(), now = now(), profile = data.profile()).let { (g, c) -> Answer(200, TestB.toJson(g, c)) }
+                TestB.buildDay(data.days(), day, gameStart = data.gameStart(), now = now(), profile = data.profile()).let { Answer(200, TestB.toJson(it.state, it.condition, it.grades)) }
             }
             method == "GET" && path == "/summary" -> Answer(200, JSONObject().put("date", (date("date") ?: today()).toString()))
             method == "GET" && path == "/trading" -> Answer(200, tradingJson(data.days(), today(), data.trading()))
@@ -112,7 +112,8 @@ class PhoneApi(private val data: Data, private val today: () -> LocalDate = Loca
     companion object {
         /** What the dashboard may log: the same list as the server's LOG_METRICS. */
         val LOG_METRICS = Regex(
-            "^(water\\.ml|reading\\.minutes|study\\.minutes|coffee\\.cups|food\\.protein_g|journal\\.entries" +
+            "^(water\\.ml|reading\\.minutes|study\\.minutes|reading\\.timed_minutes|study\\.timed_minutes|coffee\\.cups" +
+                "|food\\.protein_g|journal\\.entries|journal\\.words|tag\\.(drinks|ill|night_shift|broken_night)" +
                 "|kb\\.[a-z_]{1,30}\\.done|perk\\.(str|con|int|wis|cha|per)\\.[1-4]\\.claimed)$"
         )
 

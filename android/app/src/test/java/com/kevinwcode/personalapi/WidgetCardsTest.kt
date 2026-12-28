@@ -129,10 +129,11 @@ class WidgetCardsTest {
         assertEquals(listOf("+250 ml", "+1 coffee", "Journal"), b.map { it.label })
         assertTrue(b[0].sub.startsWith("Water 1.25 / "))
         assertEquals("1 cup", b[1].sub)
-        assertEquals("None yet", b[2].sub)
+        assertEquals("Tap to write", b[2].sub)
         assertEquals(1.25 / Profile.KEVIN.waterTarget, b[0].fraction!!, 1e-9)
         assertEquals(ManualLog.Entry("water.ml", 250.0, "ml"), WidgetCards.quickEntry(WidgetCards.ACTION_WATER))
-        assertTrue(PhoneApi.LOG_METRICS.matches(WidgetCards.quickEntry(WidgetCards.ACTION_JOURNAL)!!.metric))
+        // The journal tile opens the app (an entry needs words), so it logs nothing itself.
+        assertNull(WidgetCards.quickEntry(WidgetCards.ACTION_JOURNAL))
         assertNull(WidgetCards.quickEntry("tea"))
     }
 }

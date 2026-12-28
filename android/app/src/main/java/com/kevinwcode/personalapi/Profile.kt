@@ -95,7 +95,9 @@ data class Profile(
         val seen = (1..SOCIAL_LOOKBACK_DAYS).mapNotNull { days[monday.minusDays(it.toLong())] }
             .filter { "screen.total_minutes" in it }.map { it["screen.social_media_minutes"] ?: 0.0 }
         if (seen.size < SOCIAL_MIN_DAYS) return SOCIAL_DEFAULT_TARGET
-        return maxOf(SOCIAL_MIN_TARGET, Math.rint(seen.average() * (100 - cut) / 100.0))
+        val target = maxOf(SOCIAL_MIN_TARGET, Math.rint(seen.average() * (100 - cut) / 100.0))
+        // From the 1.0 rules the target never goes above an hour, so a heavy few weeks can't buy an easy target.
+        return if (Rules.on(day)) minOf(SOCIAL_MAX_TARGET, target) else target
     }
 
     /**
@@ -119,6 +121,7 @@ data class Profile(
     companion object {
         const val SOCIAL_DEFAULT_TARGET = 30.0
         const val SOCIAL_MIN_TARGET = 15.0
+        const val SOCIAL_MAX_TARGET = 60.0
         const val SOCIAL_LOOKBACK_DAYS = 90
         const val SOCIAL_MIN_DAYS = 7
         /** The cuts people can pick; each gives the same % as an XP bonus on days under the target. */
@@ -140,7 +143,9 @@ data class Profile(
         )
 
         /** A new tester picks their own training and goal; GitHub and Money start off. */
-        val NEW_TESTER = Profile(off = setOf("github", "money"), socialCut = 0)
+        val NEW_TESTER = Profile(off = setOf("github", "money"), socialCut = 0, proteinTarget = NEW_TESTER_PROTEIN)
+        /** A new tester's protein target: an active adult's ~1.4 g per kg at 80 kg, so the HP protein rule is reachable. */
+        const val NEW_TESTER_PROTEIN = 110.0
 
         /** Examples shown under "Something you'd like to improve". */
         const val GOAL_EXAMPLES = "Longest reliable catch (yd), push-ups in one set, plank hold (seconds), " +
