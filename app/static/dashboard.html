@@ -2038,7 +2038,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     return el('section', { class: 'card', 'aria-label': 'Labs' },
       el('div', { class: 'card-head' }, el('h2', null, 'Labs'), el('span', { class: 'note' }, 'Extras, off for new installs')),
       el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, 'Show the extras'),
-        el('span', null, 'The Money tab, the history charts on Today and five more themes (Dark, Glass, Neon Grid, Gothic, Quest Board).')),
+        el('span', null, 'The Money tab, the perk constellation on Character and five more themes (Dark, Glass, Neon Grid, Gothic, Quest Board).')),
         sw('Show the extras', labsOn(), function (on) {
           store('labs', on ? '1' : '0');
           applyLabs();
