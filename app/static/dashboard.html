@@ -357,6 +357,14 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
 .tree-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; transform: rotate(45deg); vertical-align: 1px; }
 .tree-legend .l1::before { background: var(--accent); } .tree-legend .l2::before { background: var(--reward); } .tree-legend .l3::before { border: 1px dashed var(--accent); }
 .groups-h { margin-top: 8px; }
+/* The page title already says Character. */
+#b-game > .card-head { display: none; }
+/* 1.0: the stat-group cards repeat the attributes panel, so they wait behind one tap (their Claim buttons too). */
+.groups-box > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; font: 700 18px var(--font-head); }
+.groups-box > summary::after { content: '▸'; transition: transform .2s; }
+.groups-box[open] > summary::after { transform: rotate(90deg); }
+.groups-box > summary::-webkit-details-marker { display: none; }
+.groups-box[open] > .groups { margin-top: 12px; }
 /* ---- Test B tab: the Character page with trial rules, plus a live-vs-Test B comparison and the Prime Condition badge ---- */
 .cmp { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .cmp th, .cmp td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; }
@@ -617,10 +625,12 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   <div class="card frame" id="b-rpg-attrs"></div>
   <div class="card frame" id="b-rpg-equip"></div>
   <div class="card frame" id="b-rpg-class"></div>
-  <div class="card frame" id="b-rpg-tree"></div>
+  <div class="card frame labs" id="b-rpg-tree"></div>
 </div>
-<h2 class="groups-h" id="b-groups-h" hidden>Stat groups</h2>
+<details class="groups-box" id="b-groups-box">
+<summary class="groups-h" id="b-groups-h" hidden>All stats and perk rewards</summary>
 <div class="groups" id="b-groups"></div>
+</details>
 </section>
 <div class="levelup" id="levelup" role="dialog" aria-modal="true" aria-labelledby="lu-h" hidden></div>
 
@@ -2438,6 +2448,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
         var b = el('button', { type: 'button', class: 'slot ready', title: ready.detail }, glyph(GEAR[k], 32), el('b', null, ready.token), el('small', null, grp.ability + ' · earned'));
         b.addEventListener('click', function () {
           var card = $(ids.grp + k);
+          var box = card && card.closest('details');
+          if (box) box.open = true;
           if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); var btn = card.querySelector('.perk.earned .btn'); if (btn) btn.focus({ preventScroll: true }); }
         });
         return b;
