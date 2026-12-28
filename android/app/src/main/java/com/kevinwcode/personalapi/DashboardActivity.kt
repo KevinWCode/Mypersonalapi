@@ -377,6 +377,24 @@ class DashboardActivity : ComponentActivity() {
             }
         }
 
+        /** The morning card and Sunday recap: on or off, and this week's recap so far (for the page's recap sheet). */
+        @JavascriptInterface
+        fun moments(): String {
+            val out = JSONObject().put("on", MomentsNotifier.enabled(context))
+            runCatching {
+                val g = PhoneApi(StoreData(context)).handle("GET", "/game-b", null).takeIf { it.status == 200 }?.body ?: return@runCatching
+                val c = MomentsNotifier.recap(context, g, LocalDate.now())
+                out.put("recap", JSONObject().put("title", c.title).put("text", c.text))
+            }
+            return out.toString()
+        }
+
+        @JavascriptInterface
+        fun setMoments(on: Boolean) {
+            MomentsNotifier.setEnabled(context, on)
+            if (on && !notificationsAllowed()) runOnUiThread { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+
         /** Opens a web page (the privacy policy) in the phone's browser. Only https links. */
         @JavascriptInterface
         fun openLink(url: String) {

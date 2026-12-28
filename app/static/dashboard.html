@@ -1798,7 +1798,12 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     var on = r.chosen && r.frequency !== 'off';
     var note = !r.chosen ? 'Pick one to start' : !on ? 'Off' : !r.allowed ? 'Notifications are blocked' :
       r.next ? 'Next: ' + r.next : 'Nothing planned';
+    var moments = null;
+    try { moments = window.PhoneApp.moments ? JSON.parse(window.PhoneApp.moments()) : null; } catch (e) {}
     var kids = [el('div', { class: 'card-head' }, el('h2', null, 'Reminders'), el('span', { class: 'note' }, note)),
+      moments ? el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, 'Morning card and Sunday recap'),
+        el('span', null, 'Your character once sleep is in, and your week on Sunday evening. Separate from the reminders below.')),
+        sw('Morning card and Sunday recap', moments.on, function (v) { window.PhoneApp.setMoments(v); toast(v ? 'Morning card and recap on' : 'Morning card and recap off'); renderApp(true); })) : null,
       setGroup('How often?', "Only about things you haven't logged yet, at a time that suits each one.", freqPicks(r, true))];
     if (on) {
       if (!r.allowed) kids.push(el('div', { class: 'row' }, btn('Allow notifications', function () { saveReminders({ frequency: r.frequency }, 'Asking for notifications'); })));
@@ -1835,6 +1840,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   window.openFrom = function () {
     var t = window.PhoneApp && window.PhoneApp.takeOpen ? window.PhoneApp.takeOpen() : '';
     if (!t) return;
+    if (t === 'recap') { showRecap(); return; }
     var parts = t.split(':');
     setView(parts[0] || 'quests');
     if (parts[1]) { state.foodOpen = parts[1]; renderFood(); }
@@ -1981,6 +1987,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   function endOnboarding() {
     store('onboarded', '1');
     $('onboard').hidden = true;
+    // The morning card and Sunday recap are on by default: this asks for notifications once (Android 13+).
+    try { if (window.PhoneApp.setMoments) window.PhoneApp.setMoments(true); } catch (e) {}
     setView('quests');
     loadProfile().then(load);
   }
@@ -2482,6 +2490,22 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     if (!seen || !seen.groups || g.level < seen.level) { store('rpgSeen', JSON.stringify(snapshot(g))); return; }
     if (g.level > seen.level) showLevelUp(g, seen);
   }
+  // The Sunday recap's sheet (from its notification): the week in one card.
+  function showRecap() {
+    var m;
+    try { m = JSON.parse(window.PhoneApp.moments()); } catch (e) { return; }
+    if (!m.recap) return;
+    var btn = el('button', { type: 'button', class: 'lu-btn' }, 'Continue');
+    var card = el('div', { class: 'lu-card', style: 'padding-top:28px' },
+      el('h2', { id: 'lu-h' }, 'Your week'), el('div', { class: 'lu-rule', 'aria-hidden': 'true' }),
+      el('div', { class: 'lu-sub' }, m.recap.title.replace(/^Your week: /, '')),
+      el('p', { style: 'margin:0;font-size:15px;line-height:1.5' }, m.recap.text), btn);
+    btn.addEventListener('click', function () { $('levelup').hidden = true; });
+    $('levelup').replaceChildren(card);
+    $('levelup').hidden = false;
+    btn.focus();
+  }
+
   function showLevelUp(g, seen) {
     var rows = [];
     g.groups.forEach(function (x) {

@@ -33,6 +33,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         ReminderAlarm.schedule(applicationContext)
         // Social media and water warnings look at the numbers this sync just read.
         runCatching { ReminderAlarm.checkWarnings(applicationContext) }
+        // The morning card (once sleep is in) and the Sunday recap.
+        runCatching { MomentsNotifier.check(applicationContext) }
         return result
     }
 
