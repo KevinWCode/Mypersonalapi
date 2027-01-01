@@ -127,6 +127,8 @@ h1 { font-size: clamp(24px, 6vw, 30px); }
 .plot { position: relative; display: flex; border-bottom: 1px solid var(--axis); }
 .plot.signed { border-bottom: 0; }
 .col { flex: 1; position: relative; min-width: 0; outline: none; cursor: default; }
+/* A visible focus ring for keyboards, switch access and D-pads, everywhere. */
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .col:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .bar { position: absolute; left: 50%; transform: translateX(-50%); width: min(24px, 100%); display: flex; gap: 2px; overflow: hidden; }
 .bar.up { flex-direction: column-reverse; border-radius: 4px 4px 0 0; }
@@ -1090,7 +1092,8 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   function applyTheme(id) {
     var t = THEMES.filter(function (x) { return x.id === id; })[0] || THEMES[0];
     document.documentElement.dataset.theme = t.id;
-    if (t.font && !document.getElementById('font-' + t.id)) {
+    // The phone app carries these fonts itself; only the PC's browser fetches them from Google Fonts.
+    if (t.font && !window.PhoneApp && !document.getElementById('font-' + t.id)) {
       document.head.append(el('link', { id: 'font-' + t.id, rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=' + t.font + '&display=swap' }));
     }
     // Charts draw with these, so they follow the theme too.
@@ -2108,20 +2111,24 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
       }, true)));
   }
 
-  var PRIVACY_URL = 'https://github.com/KevinWCode/Mypersonalapi/blob/rework/docs/privacy.md';
+  var DOCS_URL = 'https://github.com/KevinWCode/Mypersonalapi/blob/rework/docs/';
+  var PRIVACY_URL = DOCS_URL + 'privacy.md';
+  function openDoc(url) { if (window.PhoneApp.openLink) window.PhoneApp.openLink(url); else window.open(url, '_blank'); }
   function privacyCard() {
     function line(title, text) { return el('div', { class: 'set-row' }, el('div', { class: 'what' }, el('b', null, title), el('span', null, text))); }
-    return el('section', { class: 'card', id: 'privacy-card', 'aria-label': 'Privacy' },
-      el('div', { class: 'card-head' }, el('h2', null, 'Privacy'), el('span', { class: 'note' }, 'No account, nothing sent to us')),
+    return el('section', { class: 'card', id: 'privacy-card', 'aria-label': 'Privacy and terms' },
+      el('div', { class: 'card-head' }, el('h2', null, 'Privacy and terms'), el('span', { class: 'note' }, SET.version ? 'Version ' + SET.version : 'No account, nothing sent to us')),
       el('div', null,
         line('Everything stays on this phone', 'Your history, meals and character are stored only in this app. There is no account and no server of ours, and nothing is sold or shared.'),
         line('Health Connect (read only)', 'Sleep, steps, heart rate, resting heart rate, HRV, SpO2 and workouts, to fill your quests, attributes and vitals. The app never writes to Health Connect.'),
         line('Usage access', 'Minutes in social media apps, YouTube and calling or messaging apps, counted on the phone for your screen time quests. The app never sees what you do inside them.'),
         line('Only when you choose', 'A backup goes where you pick. GitHub and Alpaca are reached only if you add their keys. Feedback opens your own email app.'),
-        line('Delete any time', 'Delete all my data, under Backup, removes everything from this phone.')),
-      el('div', { class: 'row' }, btn('Full privacy policy', function () {
-        if (window.PhoneApp.openLink) window.PhoneApp.openLink(PRIVACY_URL); else window.open(PRIVACY_URL, '_blank');
-      }, true)));
+        line('Delete any time', 'Delete all my data, under Backup, removes everything from this phone.'),
+        line('Not medical advice', 'Levels, vitals, day grades and tips are game rules to keep you going, not a measure of your health. For health questions, talk to a doctor.')),
+      el('div', { class: 'row' },
+        btn('Privacy policy', function () { openDoc(PRIVACY_URL); }, true),
+        btn('Terms of use', function () { openDoc(DOCS_URL + 'terms.md'); }, true),
+        btn('Licences', function () { openDoc(DOCS_URL + 'licenses.md'); }, true)));
   }
 
   function labsCard() {
@@ -2177,7 +2184,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
           bars([80, 65, 55, 70])),
         promise(1, 'Your day levels you up', 'Mostly automatically. You tap a few things: water, a meal, reading, a workout.'),
         promise(2, 'See who you\'re becoming', 'Good days look and feel like good days. On rough days the app shows why, and one thing that helps.'),
-        el('p', { class: 'ob-lead', style: 'font-size:13px' }, 'No account. Everything stays on this phone.')];
+        el('p', { class: 'ob-lead', style: 'font-size:13px' }, 'No account. Everything stays on this phone. A motivation game, not medical advice.')];
       next = 'Get started';
     } else if (ob.step === 1) {
       var h = S.health || { available: false, granted: 0, total: 1 }, healthOk = h.available && h.granted >= h.total - 1;
@@ -3065,6 +3072,9 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   };
   window.appEvent = function (message) { toast(message); renderApp(true); renderOnboarding(); };
   window.goBack = function () {
+    // Back closes a level-up or recap card, and steps back through the first-run screens.
+    if (!$('levelup').hidden) { var b = $('levelup').querySelector('.lu-btn'); if (b) b.click(); else $('levelup').hidden = true; return true; }
+    if (!$('onboard').hidden) { if (ob.step > 0) { ob.step--; renderOnboarding(); } return true; }
     if (state.view !== 'info') return false;
     setView(store('view') || 'today');
     return true;
