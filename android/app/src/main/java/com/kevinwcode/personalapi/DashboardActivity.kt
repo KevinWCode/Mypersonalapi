@@ -100,8 +100,10 @@ class DashboardActivity : ComponentActivity() {
         web.addJavascriptInterface(Bridge(applicationContext), "PhoneApi")
         web.addJavascriptInterface(App(), "PhoneApp")
         val page = assets.open("dashboard.html").bufferedReader().use { it.readText() }
+        // The typefaces ship inside the app (assets/fonts.css), so the page never asks Google Fonts for anything.
+        val fonts = runCatching { assets.open("fonts.css").bufferedReader().use { it.readText() } }.getOrDefault("")
         // Runs before the page's own script: sends its fetch() calls to the phone, and turns logging on.
-        val html = page.replaceFirst("<head>", "<head><script>$SHIM</script>")
+        val html = page.replace(GOOGLE_FONTS, "").replaceFirst("<head>", "<head><script>$SHIM</script><style>$fonts</style>")
         web.loadDataWithBaseURL(BASE_URL, html, "text/html", "utf-8", null)
         val frame = FrameLayout(this).apply { addView(web) }
         setContentView(frame)
@@ -285,6 +287,7 @@ class DashboardActivity : ComponentActivity() {
             val sources = (healthSources + listOfNotNull(s.healthSource.ifEmpty { null })).sortedBy { HealthSources.name(it) }
             return JSONObject()
                 .put("welcome", welcome)
+                .put("version", runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: JSONObject.NULL)
                 .put("profile", s.profile.toJson())
                 .put("reminders", remindersJson())
                 .put("health", health)
@@ -549,6 +552,9 @@ class DashboardActivity : ComponentActivity() {
                 "Last sync: ${settings.lastSync}",
             ).joinToString("\n")
         }
+
+        /** The page's links to Google Fonts (preconnects and stylesheets); the app uses its own copy of the fonts. */
+        private val GOOGLE_FONTS = Regex("<link[^>]*fonts\\.(googleapis|gstatic)\\.com[^>]*>")
 
         // Any https origin works; nothing is ever loaded from it. It gives the page its own storage.
         private const val BASE_URL = "https://phone.personal-api/dashboard"
