@@ -56,6 +56,4 @@ If these terms change, the new version will be posted here with a new date. Cont
 
 These terms are governed by the laws of England and Wales. If you live elsewhere, you keep any consumer protections that the laws of your country give you.
 
-## Contact
-
-**[contact email to be added]**, or use the app's Feedback button.
+<!-- Contact email: add a "## Contact" section here once chosen. -->
