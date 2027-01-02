@@ -6,17 +6,18 @@ import java.time.LocalDate
 
 /**
  * The backup file written by "Back up phone data to a file", and reading it back. Version 1 (app 0.21 and earlier)
- * holds the observations only; version 2 adds the meals list. Both restore.
+ * holds the observations only; version 2 adds the meals list; version 3 (SpecMe 1.0) adds "settings": your activities,
+ * reminders and page choices ([BackupPrefs]), never keys or passwords. All restore.
  */
 object Backup {
     const val FORMAT = "personal-api-backup"
-    const val VERSION = 2
+    const val VERSION = 3
 
     data class Row(val date: String, val metric: String, val source: String, val value: Double, val unit: String, val updatedAt: String)
     data class MealRow(val id: String, val meal: Food.Meal, val addedAt: String)
-    data class Contents(val rows: List<Row>, val meals: List<MealRow>)
+    data class Contents(val rows: List<Row>, val meals: List<MealRow>, val settings: JSONObject? = null)
 
-    fun write(rows: List<Row>, meals: List<MealRow>, exportedAt: String): String = JSONObject()
+    fun write(rows: List<Row>, meals: List<MealRow>, exportedAt: String, settings: JSONObject? = null): String = JSONObject()
         .put("format", FORMAT)
         .put("version", VERSION)
         .put("exported_at", exportedAt)
@@ -34,6 +35,7 @@ object Backup {
                     .put("description", m.description).put("added_at", it.addedAt))
             }
         })
+        .apply { if (settings != null) put("settings", settings) }
         .toString(1)
 
     /** Throws IllegalArgumentException with a plain message when the file isn't a backup from this app. */
@@ -41,9 +43,9 @@ object Backup {
         val doc = try {
             JSONObject(text)
         } catch (e: Exception) {
-            throw IllegalArgumentException("That file isn't a Personal API backup")
+            throw IllegalArgumentException("That file isn't a SpecMe backup")
         }
-        require(doc.optString("format") == FORMAT) { "That file isn't a Personal API backup" }
+        require(doc.optString("format") == FORMAT) { "That file isn't a SpecMe backup" }
         require(doc.optInt("version", 1) <= VERSION) { "That backup is from a newer app version" }
         val obs = doc.getJSONArray("observations")
         val rows = (0 until obs.length()).map {
@@ -62,6 +64,6 @@ object Backup {
                 m.optString("added_at", ""),
             )
         }
-        return Contents(rows, meals)
+        return Contents(rows, meals, doc.optJSONObject("settings"))
     }
 }
