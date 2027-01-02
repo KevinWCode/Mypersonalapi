@@ -8,7 +8,7 @@ _Last updated: 1 January 2027_
 > - Use it at your own risk. It comes as it is, without guarantees.
 > - You must be at least 13.
 
-These terms apply to the Personal API phone app (the "app"). By installing or using the app you agree to them. If you don't agree, please uninstall it.
+These terms apply to the SpecMe app (the "app"). By installing or using the app you agree to them. If you don't agree, please uninstall it.
 
 ## 1. Who can use it
 

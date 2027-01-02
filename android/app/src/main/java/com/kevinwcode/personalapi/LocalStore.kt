@@ -1,6 +1,7 @@
 package com.kevinwcode.personalapi
 
 import android.content.ContentValues
+import org.json.JSONObject
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -241,7 +242,7 @@ class LocalStore private constructor(context: Context) :
             .use { c -> c.moveToFirst(); c.getInt(0) to c.getString(1) }
 
     /** Writes every row and meal as JSON ([Backup]), for a backup the user keeps wherever they like. */
-    fun exportJson(out: OutputStream): Int {
+    fun exportJson(out: OutputStream, settings: JSONObject? = null): Int {
         val rows = readableDatabase.rawQuery(
             "SELECT date, metric, source, value, unit, updated_at FROM observations ORDER BY date, metric", null
         ).use { c ->
@@ -261,15 +262,16 @@ class LocalStore private constructor(context: Context) :
                     c.getString(9)))
             }
         }
-        out.write(Backup.write(rows, meals, Instant.now().toString()).toByteArray())
+        out.write(Backup.write(rows, meals, Instant.now().toString(), settings).toByteArray())
         return rows.size
     }
 
     /**
      * Restores a backup file. Rows in the backup replace the same day, metric and source here; anything else on this
-     * phone is kept. Returns how many entries were restored. Nothing is written if the file can't be read.
+     * phone is kept. Returns how many entries were restored, and the backup's settings (version 3) for
+     * [BackupPrefs.apply]. Nothing is written if the file can't be read.
      */
-    fun importJson(input: InputStream): Int {
+    fun importJson(input: InputStream): Pair<Int, JSONObject?> {
         val backup = Backup.read(input.bufferedReader().readText())
         val now = Instant.now().toString()
         val db = writableDatabase
@@ -299,7 +301,7 @@ class LocalStore private constructor(context: Context) :
         } finally {
             db.endTransaction()
         }
-        return backup.rows.size
+        return backup.rows.size to backup.settings
     }
 
     companion object {

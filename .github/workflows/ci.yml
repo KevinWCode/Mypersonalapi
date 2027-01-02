@@ -35,6 +35,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - run: mv app/build/outputs/apk/debug/app-debug.apk personal-api.apk
+      # The old test app's package, so the Rework test app can update and make a full backup for SpecMe.
+      - run: ./gradlew --no-daemon assembleDebug -PtestBuild && mv app/build/outputs/apk/debug/app-debug.apk personal-api-rework.apk
       # Store build: only when the release key is saved in the repository's secrets (Settings > Secrets > Actions).
       - name: Release build (Play Store)
         env:
@@ -59,7 +61,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: personal-api-apk
-          path: android/personal-api.apk
+          path: |
+            android/personal-api.apk
+            android/personal-api-rework.apk
       # On main, publish the APK as the "latest" release so the phone can download it directly.
       - if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
@@ -72,6 +76,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv personal-api.apk personal-api-rework.apk
+          mv personal-api.apk specme.apk
           gh release delete rework-latest --yes --cleanup-tag || true
-          gh release create rework-latest personal-api-rework.apk --title "Phone app (rework)" --notes "Built from ${GITHUB_SHA::7} on the rework branch" --prerelease --target "$GITHUB_SHA"
+          gh release create rework-latest specme.apk personal-api-rework.apk --title "SpecMe (rework)" --notes "Built from ${GITHUB_SHA::7} on the rework branch" --prerelease --target "$GITHUB_SHA"

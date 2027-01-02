@@ -893,6 +893,13 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   }
   function pct(v) { return (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1) + '%'; }
   function qty(v) { return String(+v.toFixed(4)); }
+  // The page's own choices, saved in a backup so they move with it to another install (the PC token never does).
+  var PAGE_KEYS = ['theme', 'focus', 'labs', 'onboarded', 'view', 'range', 'rpgSeen'];
+  function pageChoices() {
+    var out = {};
+    PAGE_KEYS.forEach(function (k) { var v = store(k); if (v != null) out[k] = v; });
+    return out;
+  }
   function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
 
   // el('div', {class: 'x'}, child, 'text', ...). Text always goes in as text nodes, never HTML.
@@ -1060,7 +1067,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
   function viewTitle(view) { return VIEW_TITLES[view] || RANGES[state.range].title; }
   function renderHeader() {
     var r = RANGES[state.range];
-    $('eyebrow').textContent = 'Personal API · ' + r.eyebrow + (state.fetchedAt ? ' · updated ' + clock(state.fetchedAt) : '');
+    $('eyebrow').textContent = (window.PhoneApp ? 'SpecMe · ' : 'Personal API · ') + r.eyebrow + (state.fetchedAt ? ' · updated ' + clock(state.fetchedAt) : '');
     $('title').textContent = viewTitle(state.view);
     document.querySelectorAll('#range button').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.days === state.range)); });
   }
@@ -2095,7 +2102,7 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
     if (srv.enabled) details.open = true;
     return el('section', { class: 'card', 'aria-label': 'Backup' },
       el('div', { class: 'card-head' }, el('h2', null, 'Backup'), el('span', { class: 'note' }, 'You pick where the file goes')),
-      el('div', { class: 'row' }, btn('Back up to a file', function () { window.PhoneApp.backup(); }), btn('Restore from a file', function () { window.PhoneApp.restore(); }, true)),
+      el('div', { class: 'row' }, btn('Back up to a file', function () { window.PhoneApp.backup(JSON.stringify(pageChoices())); }), btn('Restore from a file', function () { window.PhoneApp.restore(); }, true)),
       details);
   }
 
@@ -2185,6 +2192,9 @@ input[type="password"], input[type="text"], input[type="number"], select, textar
         promise(1, 'Your day levels you up', 'Mostly automatically. You tap a few things: water, a meal, reading, a workout.'),
         promise(2, 'See who you\'re becoming', 'Good days look and feel like good days. On rough days the app shows why, and one thing that helps.'),
         el('p', { class: 'ob-lead', style: 'font-size:13px' }, 'No account. Everything stays on this phone. A motivation game, not medical advice.')];
+      // Moving from the test build or another phone: a backup brings history and settings, and skips these screens.
+      if (window.PhoneApp && window.PhoneApp.restore) body.push(el('button', { class: 'ob-skip', type: 'button', style: 'align-self:flex-start;padding:0',
+        onclick: function () { window.PhoneApp.restore(); } }, 'Already have a backup? Restore it'));
       next = 'Get started';
     } else if (ob.step === 1) {
       var h = S.health || { available: false, granted: 0, total: 1 }, healthOk = h.available && h.granted >= h.total - 1;

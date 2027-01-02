@@ -8,19 +8,23 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kevinwcode.personalapi"
+        // SpecMe 1.0. The package name is permanent once on Google Play. It differs from the 0.21 app
+        // (com.kevinwcode.personalapi) and the test build (...personalapi.rework), so all three can sit side by side;
+        // moving data between them goes through Settings > Backup (see docs/move-to-specme.md).
+        applicationId = "com.kevinwcode.specme"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.21"
-
-        // Rework branch: a separate app so it installs next to the 0.21 app instead of replacing it.
-        // Its own package means its own data, settings and Health Connect permissions.
-        // Remove these lines (and the suffix) if the rework is ever meant to replace the main app.
-        applicationIdSuffix = ".rework"
-        versionNameSuffix = "-rework"
-        manifestPlaceholders["appLabel"] = "Personal API Rework"
+        versionCode = 100
+        versionName = "1.0"
+        manifestPlaceholders["appLabel"] = "SpecMe"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+        // -PtestBuild: the same code as the old "Personal API Rework" test app, so it updates that app in place
+        // (same package and debug key). Its backup then carries settings too, for moving to SpecMe.
+        if (project.hasProperty("testBuild")) {
+            applicationId = "com.kevinwcode.personalapi.rework"
+            versionNameSuffix = "-test"
+            manifestPlaceholders["appLabel"] = "Personal API Rework"
+        }
     }
 
     // The dashboard page is the PC server's own file, bundled so the app can show it without the server.

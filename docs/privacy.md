@@ -2,7 +2,7 @@
 
 _Last updated: 1 January 2027_
 
-This policy covers the Personal API phone app (the "app") for Android.
+This policy covers the SpecMe app (the "app") for Android.
 
 > **In short**
 > - Your data stays on your phone. There is no account and no server of ours, and nobody at our end can see your data.

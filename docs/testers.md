@@ -1,6 +1,6 @@
-# Testing Personal API Rework
+# Testing SpecMe
 
-Thanks for trying it. Personal API Rework is an Android app that turns your day into a role-playing character.
+Thanks for trying it. SpecMe is an Android app that turns your day into a role-playing character.
 Sleep, steps, workouts, screen time and what you log become XP, levels, stats and four vital bars (HP, Stamina, Mana
 and Focus).
 
@@ -17,7 +17,7 @@ to. Backups are files you save yourself.
 
 1. On your phone, open
    [github.com/KevinWCode/Mypersonalapi/releases/tag/rework-latest](https://github.com/KevinWCode/Mypersonalapi/releases/tag/rework-latest)
-   and download **personal-api-rework.apk**.
+   and download **specme.apk**.
 2. Open the downloaded file. Android will ask you to allow installs from your browser or Files app. Allow it, then
    tap **Install**.
 3. If Play Protect warns that the app is unknown, tap **More details**, then **Install anyway**. It isn't on the Play
@@ -38,7 +38,7 @@ The app opens on its Settings screen the first time. Work down it:
 
    Tap **Save my activities**.
 2. **Allow Health Connect access**: sleep, steps, heart rate and workouts.
-3. **Allow usage access**: lets the app count screen time and social media minutes. Find "Personal API Rework" in
+3. **Allow usage access**: lets the app count screen time and social media minutes. Find "SpecMe" in
    the list and switch it on.
 4. **Keep syncing in the background**: stops the phone pausing the app's 15-minute sync.
 

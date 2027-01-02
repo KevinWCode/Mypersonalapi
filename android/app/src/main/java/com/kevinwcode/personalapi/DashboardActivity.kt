@@ -69,25 +69,40 @@ class DashboardActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openOutputStream(uri)!!.use { LocalStore.get(this@DashboardActivity).exportJson(it) } }
+                runCatching {
+                    val settings = BackupPrefs.dump(this@DashboardActivity, pendingPage?.let { p -> runCatching { JSONObject(p) }.getOrNull() })
+                    contentResolver.openOutputStream(uri)!!.use { LocalStore.get(this@DashboardActivity).exportJson(it, settings) }
+                }
             }
             tell(result.fold({ "Backed up $it entries" }, { "Backup failed: ${it.message}" }))
         }
     }
 
-    // Restores a backup file (from this app or the 0.21 app). The game start is worked out again, so restored history counts.
+    /** The page's own choices (theme, focus, Labs...) handed over by [App.backup], for the backup file's settings. */
+    @Volatile private var pendingPage: String? = null
+
+    // Restores a backup file (from this app, the test build or the 0.21 app). The game start is worked out again, so
+    // restored history counts. A version 3 file also brings the settings back, and then the page starts again with them.
     private val restoreBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val n = contentResolver.openInputStream(uri)!!.use { LocalStore.get(this@DashboardActivity).importJson(it) }
+                    val (n, settings) = contentResolver.openInputStream(uri)!!.use { LocalStore.get(this@DashboardActivity).importJson(it) }
+                    val page = settings?.let { BackupPrefs.apply(this@DashboardActivity, it) }
                     Settings(this@DashboardActivity).resetGameStart()
-                    n
+                    if (settings != null) ReminderAlarm.schedule(this@DashboardActivity)
+                    Triple(n, settings != null, page)
                 }
             }
-            tell(result.fold({ "Restored $it entries" }, { "Restore failed: ${it.message}" }))
-            if (result.isSuccess) reloadPage()
+            tell(result.fold({ "Restored ${it.first} entries" + if (it.second) " and your settings" else "" }, { "Restore failed: ${it.message}" }))
+            val page = result.getOrNull()?.third
+            when {
+                result.getOrNull()?.second == true -> web.evaluateJavascript(
+                    "(function(s){Object.keys(s).forEach(function(k){localStorage.setItem(k,String(s[k]))})})(" + (page ?: JSONObject()) + ")",
+                ) { recreate() }
+                result.isSuccess -> reloadPage()
+            }
         }
     }
 
@@ -361,7 +376,10 @@ class DashboardActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun backup() = runOnUiThread { saveBackup.launch("personal-api-backup-${LocalDate.now()}.json") }
+        fun backup(page: String?) = runOnUiThread {
+            pendingPage = page
+            saveBackup.launch("specme-backup-${LocalDate.now()}.json")
+        }
 
         @JavascriptInterface
         fun restore() = runOnUiThread { restoreBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }

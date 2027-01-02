@@ -28,6 +28,17 @@ class BackupTest {
     }
 
     @Test
+    fun carriesSettingsInVersion3() {
+        val settings = org.json.JSONObject().put("settings", org.json.JSONObject().put("profile", org.json.JSONObject().put("s", "{}")))
+            .put("page", org.json.JSONObject().put("theme", "system"))
+        val back = Backup.read(Backup.write(emptyList(), emptyList(), "now", settings))
+        assertEquals("system", back.settings!!.getJSONObject("page").getString("theme"))
+        assertEquals("{}", back.settings!!.getJSONObject("settings").getJSONObject("profile").getString("s"))
+        // A file without settings (0.21, or the test build before 1.0) still reads, with none.
+        assertEquals(null, Backup.read(Backup.write(emptyList(), emptyList(), "now")).settings)
+    }
+
+    @Test
     fun rejectsOtherFiles() {
         assertThrows(IllegalArgumentException::class.java) { Backup.read("not json") }
         assertThrows(IllegalArgumentException::class.java) { Backup.read("""{"format":"something-else","observations":[]}""") }
