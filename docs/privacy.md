@@ -8,12 +8,13 @@ This policy covers the Personal API phone app (the "app") for Android.
 > - Your data stays on your phone. There is no account and no server of ours, and nobody at our end can see your data.
 > - The app only **reads** Health Connect and your app usage minutes, and only what you allow.
 > - No advertising, no analytics, no tracking, no cookies. Nothing is sold or shared.
-> - Data leaves the phone only when you choose: a backup file, optional GitHub or Alpaca keys, your own PC server, or an email you send.
+> - Data leaves the phone only when you choose: a backup file, optional GitHub or Alpaca keys, or your own PC server.
 > - Delete everything at any time in Settings, or uninstall the app.
 
 ## Who is responsible
 
-The app is made by an independent developer (see the app's store listing for the developer's name). Contact: **[contact email to be added]** or the app's Feedback button.
+The app is made by an independent developer (see the app's store listing for the developer's name and contact details).
+<!-- Contact email: add a "Contact:" line here once chosen. -->
 
 Because your data is stored and processed only on your own phone, we never receive it, and we hold no personal data about you.
 
@@ -46,7 +47,6 @@ This happens only when you choose to do it:
 - **GitHub (optional).** If you add a GitHub token, the app asks GitHub's API for your contribution count. GitHub's privacy policy applies to that request.
 - **Alpaca (optional).** If you add Alpaca keys, the app reads your account's positions and trades from Alpaca.
 - **Your own PC server (optional, advanced).** If you turn on "Also send my data to my PC server", the app sends your data to the address you enter, which is a server you run yourself.
-- **Feedback.** The Feedback button opens your own email app with a message you can read and edit before sending. The message includes the app version and phone model, so problems can be fixed.
 
 The app contains no third-party analytics, advertising or crash-reporting code. Its typefaces are built in, so it doesn't contact font services either.
 
@@ -56,7 +56,7 @@ Reminders, warnings, the morning card and the Sunday recap are made on your phon
 
 ## Your rights
 
-You can see all of your data in the app, export it (Settings > Backup), correct it (log or undo entries) and delete it (below). Since we hold no copy, there is nothing further to request from us. You can still contact us with any question.
+You can see all of your data in the app, export it (Settings > Backup), correct it (log or undo entries) and delete it (below). Since we hold no copy, there is nothing further to request from us.
 
 ## Deleting your data
 
